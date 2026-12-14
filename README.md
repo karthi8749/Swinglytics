@@ -1,51 +1,62 @@
-# 📈 Swing Trade & Partnership Tracker
+# Swinglytics
 
-A modern, high-performance web dashboard for swing traders running partnerships. Features automatic STCG tax calculations, dynamic partner capital splitting, interactive P&L charts, and offline-first LocalStorage state management.
+A swing trading journal, live NSE/BSE CMP tracker, and partner capital analytics dashboard built as an offline-capable Progressive Web App (PWA).
 
----
-
-## 🚀 Features
-
-- **📊 Live Financial Metrics**: Active Capital, Net P&L, Gross P&L, STCG Tax @20%, Win Rate, Profit Factor, Average Win / Average Loss.
-- **🤝 Partnership Capital Tracking**:
-  - Automatically calculates partner capital, profits withdrawn, and loss absorbed based on trade-by-trade ownership split.
-  - Interactive "Manage Capital" dialog to customize names and initial funds.
-- **⚡ Trade Log & Entry Modal**:
-  - Enter stock trades with `Stock Name`, `Qty`, `Entry Price`, `Exit Price`, `Dates`, and `Capital Split %`.
-  - Automatic split sync (`P2% = 100% - P1%`).
-  - Search by stock name & filter by Wins / Losses.
-- **📈 Interactive Visualizations**:
-  - Cumulative Net P&L line graph (trajectory of trading performance).
-  - Stock-wise P&L breakdown bar chart.
-- **💾 100% Offline & Private (LocalStorage)**:
-  - All data stays inside your browser. No server or external database needed.
-  - **1-Click Backup Export**: Export full database as `.json` or download trade records as Excel `.csv`.
-  - **Import / Restore**: Load your backup onto any device anytime.
+**Live App:** [https://karthi8749.github.io/Swinglytics/](https://karthi8749.github.io/Swinglytics/)
 
 ---
 
-## 🌐 How to Host on GitHub Pages (Free, 2 Minutes)
+## Features
 
-1. Create a new repository on GitHub (e.g. `swing-tracker`).
-2. Upload the files:
-   - `index.html`
-   - `app.js`
-   - `README.md`
-3. In your GitHub repository:
-   - Go to **Settings** &rarr; **Pages** (under "Code and automation").
-   - Under **Build and deployment** &rarr; **Branch**, select `main` (or `master`) and `/ (root)`.
-   - Click **Save**.
-4. In about 30 seconds, GitHub will give you your live URL:
-   `https://<your-username>.github.io/swing-tracker/`
-5. Open this link on your phone or PC browser, bookmark it, and start logging trades!
+- **Live NSE/BSE CMP**: Fetch current market prices for open positions to track live unrealized P&L.
+- **Open & Square Off Lifecycle**: Log `OPEN` or `CLOSED` trades, 1-click Square Off (Quick Close) with exit price/date, and Reopen closed trades when needed.
+- **Risk, Target, R:R & Position Sizer**: Set Stop Loss and Target prices, view direction-aware Risk-to-Reward ratios, and size positions based on capital and risk percentage.
+- **Strategy & Psychology Tags**: Tag trades with custom strategies (via Strategy Manager) and mistake/psychology tags, then filter and search across them.
+- **Daily P&L Calendar**: Monthly calendar view showing daily realized P&L, trade counts, and click-to-inspect day trade breakdowns.
+- **Light / Dark Mode & Cards / Table Views**: Switch between Light and Dark themes and toggle between responsive Card and sortable Table views with search, strategy, and partner filters.
+- **Zerodha CSV Import & Charges**: Import Zerodha Tradebook `.csv` exports (matching buys to sells) and calculate Zerodha delivery/equity charges automatically.
+- **STCG Tax & Partner Capital Splitting**: Configurable Short-Term Capital Gains (STCG) tax rate with optional FY Net loss-offsetting, plus per-trade partner capital split tracking.
+- **Firebase Cloud Sync (Optional)**: Sync your journal across devices using your own Firebase Realtime Database URL.
+- **PWA & Local Backup**: Installable on desktop and mobile (`manifest.json` + `sw.js`), with 1-click `.json` full backup export/restore and `.csv` trade export.
 
 ---
 
-## 🛠 Local Preview
+## Deployment (GitHub Pages)
 
-To test locally on your computer, simply double click `index.html` to open it in Chrome, Edge, or Brave, or serve with any simple HTTP server:
+Upload all of the following files to the root of your repository (e.g. `Swinglytics`):
+
+- `index.html`
+- `app.js`
+- `sw.js`
+- `manifest.json`
+- `logo.svg`
+- `app-icon-192.png`
+- `app-icon-512.png`
+- `README.md`
+
+Then enable **Settings -> Pages -> Deploy from a branch** (`main` / `(root)`).
+
+---
+
+## Local Development
+
+> **Important:** Run Swinglytics over a local HTTP server rather than opening `index.html` via `file://`. Service Workers (`sw.js`), PWA installation, and browser storage/fetch APIs require an `http://localhost` or `https://` origin.
 
 ```powershell
+# Using Node.js
+npx serve .
+
+# Or using Python
 python -m http.server 8080
-# Visit http://localhost:8080 in your browser
 ```
+
+Then open `http://localhost:8080` (or the port printed by `serve`) in your browser.
+
+---
+
+## Privacy & Network Disclosures
+
+- **Local-First Storage**: Your trades, partner capital settings, and strategies are stored locally in your browser's `localStorage`.
+- **Live CMP Requests**: Refreshing live prices sends stock ticker symbols to Yahoo Finance (`query1.finance.yahoo.com`) via the `api.allorigins.win` CORS proxy.
+- **Optional Firebase Cloud Sync**: Data is only sent to Firebase (`*.firebaseio.com` / `*.firebasedatabase.app`) if you explicitly configure and connect your own Firebase Realtime Database URL.
+- **CDN Dependencies**: UI styling, charts, icons, fonts, and the Firebase SDK are loaded from `cdn.tailwindcss.com`, `cdn.jsdelivr.net`, `unpkg.com`, `fonts.googleapis.com`, and `www.gstatic.com`.

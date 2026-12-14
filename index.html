@@ -2,11 +2,12 @@
 <html lang="en" class="dark">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Swinglytics</title>
-  <!-- Favicon / Tab Logo -->
-  <link rel="icon" type="image/png" href="logo.png" />
-  <link rel="shortcut icon" type="image/png" href="logo.png" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Swinglytics — Swing Trade &amp; Partner Analytics</title>
+  <meta name="description" content="Swing trading journal with live NSE/BSE CMP tracking, STCG tax &amp; Zerodha charges estimates, and partner capital analytics." />
+  <!-- Favicon / Tab Logo (clean vector SVG + PNG fallback) -->
+  <link rel="icon" type="image/svg+xml" href="logo.svg" />
+  <link rel="alternate icon" type="image/png" href="app-icon-192.png" />
   <!-- PWA Manifest & Mobile App Capabilities -->
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#0b0f17" id="themeColorMeta" />
@@ -15,6 +16,10 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Swinglytics" />
   <link rel="apple-touch-icon" href="app-icon-192.png" />
+  <!-- Google Fonts (non-blocking preconnect + display=swap) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Sora:wght@600&display=swap" />
   <!-- Tailwind CSS via CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- Chart.js -->
@@ -24,42 +29,139 @@
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
   <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- SheetJS (Excel .xlsx / .xls parser) -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script>
     tailwind.config = {
-      darkMode: 'class',
-      theme: {
-        extend: {
-          colors: {
-            brand: {
-              50: '#f0fdf4',
-              100: '#dcfce7',
-              500: '#22c55e',
-              600: '#16a34a',
-              700: '#15803d'
-            }
-          }
-        }
-      }
-    }
+      darkMode: 'class'
+    };
   </script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&family=Sora:wght@600&display=swap');
-    html, body {
-      overflow-x: hidden !important;
-      width: 100% !important;
-      max-width: 100vw !important;
-      touch-action: pan-y pinch-zoom;
+    html {
+      overflow-x: clip;
+      width: 100%;
+      max-width: 100%;
     }
     body {
-      font-family: 'Plus Jakarta Sans', sans-serif;
+      overflow-x: clip;
+      width: 100%;
+      max-width: 100%;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       transition: background-color 0.2s ease, color 0.2s ease;
     }
     .mono {
-      font-family: 'JetBrains Mono', monospace;
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
     }
     .font-brand {
-      font-family: 'Sora', sans-serif;
+      font-family: 'Sora', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
       font-weight: 600;
+    }
+    /* Safe-area padding for notched iOS PWAs */
+    .safe-header {
+      padding-top: env(safe-area-inset-top);
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+    .safe-main {
+      padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+      padding-left: env(safe-area-inset-left);
+      padding-right: env(safe-area-inset-right);
+    }
+    .safe-toast {
+      bottom: max(1rem, env(safe-area-inset-bottom));
+      right: max(1rem, env(safe-area-inset-right));
+    }
+    /* Allow natural 2D panning inside horizontally scrollable regions */
+    .scroll-x-touch {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      touch-action: pan-x pan-y;
+    }
+    /* Sticky table column helpers (below xl so 1280px+ shows all 14 cols without overlap) */
+    @media (max-width: 1279px) {
+      .sticky-col-left {
+        position: sticky;
+        left: 0;
+        z-index: 10;
+        box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.08);
+      }
+      .dark .sticky-col-left {
+        box-shadow: 2px 0 8px -2px rgba(0, 0, 0, 0.45);
+      }
+      .sticky-col-right {
+        position: sticky;
+        right: 0;
+        z-index: 10;
+        box-shadow: -2px 0 6px -2px rgba(15, 23, 42, 0.08);
+      }
+      .dark .sticky-col-right {
+        box-shadow: -2px 0 8px -2px rgba(0, 0, 0, 0.45);
+      }
+      /* Solid backgrounds on sticky body cells rendered by app.js */
+      #tradeTableBody tr td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 5;
+        background-color: #ffffff;
+        box-shadow: 2px 0 6px -2px rgba(15, 23, 42, 0.06);
+      }
+      .dark #tradeTableBody tr td:first-child {
+        background-color: #131b2c;
+        box-shadow: 2px 0 8px -2px rgba(0, 0, 0, 0.4);
+      }
+      #tradeTableBody tr:hover td:first-child,
+      #tradeTableBody tr:hover td:last-child {
+        background-color: #f8fafc;
+      }
+      .dark #tradeTableBody tr:hover td:first-child,
+      .dark #tradeTableBody tr:hover td:last-child {
+        background-color: #1c273b;
+      }
+      #tradeTableBody tr td:last-child {
+        position: sticky;
+        right: 0;
+        z-index: 5;
+        background-color: #ffffff;
+        box-shadow: -2px 0 6px -2px rgba(15, 23, 42, 0.06);
+      }
+      .dark #tradeTableBody tr td:last-child {
+        background-color: #131b2c;
+        box-shadow: -2px 0 8px -2px rgba(0, 0, 0, 0.4);
+      }
+      #tradeTableBody tr td[colspan] {
+        position: static;
+        box-shadow: none;
+      }
+    }
+    /* Keep compact signed amounts intact inside summary cards */
+    #bestTradeText,
+    #worstTradeText {
+      font-variant-numeric: tabular-nums;
+    }
+    #bestTradeText > span,
+    #worstTradeText > span {
+      white-space: nowrap;
+    }
+    /* Custom details disclosure marker */
+    details > summary {
+      list-style: none;
+    }
+    details > summary::-webkit-details-marker {
+      display: none;
+    }
+    details[open] .details-chevron {
+      transform: rotate(180deg);
+    }
+    /* Sortable table headers */
+    th[data-sort] {
+      cursor: pointer;
+      user-select: none;
+    }
+    th[data-sort]:hover {
+      color: #059669;
+    }
+    .dark th[data-sort]:hover {
+      color: #34d399;
     }
     /* Custom Scrollbar */
     ::-webkit-scrollbar {
@@ -76,390 +178,539 @@
     .dark ::-webkit-scrollbar-thumb {
       background: #374151;
     }
+    /* Reduced motion accessibility */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+    /* Print layout */
+    @media print {
+      header,
+      #sampleDataBanner,
+      #toastContainer,
+      [role="dialog"],
+      .no-print {
+        display: none !important;
+      }
+      body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      main {
+        padding: 0 !important;
+      }
+      section {
+        break-inside: avoid;
+        box-shadow: none !important;
+        border-color: #cbd5e1 !important;
+      }
+      #tradeTableBody tr td:first-child,
+      #tradeTableBody tr td:last-child,
+      .sticky-col-left,
+      .sticky-col-right {
+        position: static !important;
+        box-shadow: none !important;
+      }
+    }
   </style>
 </head>
-<body class="bg-slate-50 dark:bg-[#0b0f17] text-slate-800 dark:text-slate-100 min-h-screen selection:bg-emerald-500 selection:text-black overflow-x-hidden">
+<body class="bg-slate-50 dark:bg-[#0b0f17] text-slate-800 dark:text-slate-100 min-h-screen selection:bg-emerald-500 selection:text-slate-950">
+
+  <!-- Skip Navigation Link -->
+  <a href="#mainContent" class="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[100] focus:px-4 focus:py-2 focus:rounded-lg focus:bg-emerald-500 focus:text-slate-950 focus:font-bold focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-slate-900">
+    Skip to main content
+  </a>
 
   <!-- Top Navbar -->
-  <header class="border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#0b0f17]/95 backdrop-blur sticky top-0 z-30 transition-colors w-full max-w-full">
-    <div class="w-full px-2.5 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-1.5 sm:gap-2">
+  <header class="safe-header border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0b0f17]/95 backdrop-blur sticky top-0 z-30 transition-colors w-full">
+    <div class="w-full px-2.5 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-1 sm:gap-3">
       <!-- Logo + Brand -->
-      <div id="navBrandLogo" class="flex items-center gap-2 sm:gap-3 shrink-0 cursor-pointer group min-w-0" title="Swinglytics">
-        <img src="logo.png" alt="Swinglytics Logo" class="h-9 sm:h-12 w-auto object-contain shrink-0 drop-shadow group-hover:scale-105 transition-transform" />
-        <h1 class="text-sm sm:text-xl tracking-tight text-slate-900 dark:text-white font-brand truncate">
-          Swinglytics
-        </h1>
+      <div id="navBrandLogo" class="flex items-center gap-1.5 sm:gap-3 shrink-0 min-w-0">
+        <img src="logo.svg" alt="Swinglytics logo" class="h-7 sm:h-11 w-auto object-contain shrink-0" />
+        <div class="min-w-0">
+          <h1 class="text-sm sm:text-xl tracking-tight text-slate-900 dark:text-white font-brand leading-tight truncate">
+            Swinglytics
+          </h1>
+          <p class="hidden sm:block text-[11px] text-slate-500 dark:text-slate-400 leading-tight truncate">
+            Swing Trade &amp; Partner Analytics
+          </p>
+        </div>
       </div>
 
       <!-- Action Buttons, Month Filter & Theme Toggle -->
-      <div class="flex items-center gap-1 sm:gap-2 shrink-0">
+      <nav aria-label="Primary actions" class="flex items-center gap-1 sm:gap-2 shrink-0">
         <!-- Monthly Filter Custom Dropdown -->
         <div class="relative shrink-0" id="monthDropdownContainer">
-          <button id="monthDropdownBtn" type="button" class="flex items-center gap-1 sm:gap-2 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 rounded-lg px-2 sm:px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 focus:outline-none focus:border-emerald-500 cursor-pointer shadow-sm transition">
-            <i data-lucide="calendar" class="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400 shrink-0"></i>
-            <span id="monthDropdownLabel" class="max-w-[70px] sm:max-w-none truncate">All Months</span>
-            <i data-lucide="chevron-down" id="monthDropdownChevron" class="w-3 h-3 text-slate-400 transition-transform duration-200 shrink-0"></i>
+          <button id="monthDropdownBtn" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="monthDropdownMenu" aria-label="Filter by month" class="shrink-0 min-w-[104px] sm:min-w-[130px] flex items-center justify-center sm:justify-between gap-1 sm:gap-2 min-h-[40px] sm:min-h-[36px] bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/80 border border-slate-200 dark:border-slate-700 rounded-lg px-2 sm:px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer shadow-sm transition">
+            <i data-lucide="calendar" aria-hidden="true" class="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400 shrink-0"></i>
+            <span id="monthDropdownLabel" class="max-w-[86px] sm:max-w-none whitespace-nowrap truncate">All Months</span>
+            <i data-lucide="chevron-down" id="monthDropdownChevron" aria-hidden="true" class="hidden sm:inline w-3 h-3 text-slate-500 dark:text-slate-400 transition-transform duration-200 shrink-0"></i>
           </button>
-          
-          <div id="monthDropdownMenu" class="hidden absolute right-0 mt-1.5 w-44 sm:w-48 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/80 rounded-xl shadow-xl p-1 z-50 backdrop-blur-md transition-all">
+
+          <div id="monthDropdownMenu" role="listbox" aria-label="Months" class="hidden absolute right-0 mt-1.5 w-48 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/80 rounded-xl shadow-xl p-1 z-50 backdrop-blur-md transition-all">
             <!-- Dynamically populated options -->
           </div>
-          <select id="monthFilterSelect" class="hidden">
+          <select id="monthFilterSelect" class="hidden" aria-hidden="true" tabindex="-1">
             <option value="ALL">All Months</option>
           </select>
         </div>
 
         <!-- Light / Dark Mode Toggle Button -->
-        <button id="themeToggleBtn" class="p-1.5 sm:p-2 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-sm transition flex items-center justify-center shrink-0" title="Toggle Light / Dark Mode">
+        <button id="themeToggleBtn" type="button" aria-label="Toggle light and dark theme" class="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] p-2 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-sm transition flex items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Toggle Light / Dark Mode">
           <!-- Sun Icon (shown in dark mode) -->
-          <svg id="themeIconSun" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400 hidden" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg id="themeIconSun" aria-hidden="true" class="w-4 h-4 text-amber-400 hidden" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/>
           </svg>
           <!-- Moon Icon (shown in light mode) -->
-          <svg id="themeIconMoon" class="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-600" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3a6 6 0 0 0 9 9 9 0 1 1-9-9Z"/>
+          <svg id="themeIconMoon" aria-hidden="true" class="w-4 h-4 text-slate-700" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
           </svg>
         </button>
 
-        <!-- Cloud Sync Button (Desktop/Tablet; on mobile available cleanly in 3-dots menu with live status badge) -->
-        <button id="btnOpenCloudSync" class="hidden md:flex px-2.5 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 shadow-sm transition items-center gap-1.5 shrink-0" title="Cross-Device Cloud Sync (Phone & Laptop)">
-          <span id="cloudSyncStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
-          <i data-lucide="cloud" class="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400"></i>
+        <!-- Help / Guide Button (Desktop) -->
+        <button id="btnOpenHelpModal" type="button" aria-label="Open guide and keyboard shortcuts" class="hidden lg:flex min-h-[36px] min-w-[36px] p-2 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 shadow-sm transition items-center justify-center shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Guide &amp; Shortcuts">
+          <i data-lucide="help-circle" aria-hidden="true" class="w-4 h-4"></i>
+        </button>
+
+        <!-- Cloud Sync Button (Desktop/Tablet) -->
+        <button id="btnOpenCloudSync" type="button" class="hidden md:flex min-h-[36px] px-2.5 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 shadow-sm transition items-center gap-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Cross-Device Cloud Sync (Phone &amp; Laptop)">
+          <span id="cloudSyncStatusDot" aria-hidden="true" class="w-2 h-2 rounded-full bg-slate-400"></span>
+          <i data-lucide="cloud" aria-hidden="true" class="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400"></i>
           <span>Sync</span>
         </button>
 
         <!-- Capital Button (Hidden on small mobile; available in 3-dots menu) -->
-        <button id="btnOpenCapitalModal" class="hidden sm:flex px-2.5 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 shadow-sm transition items-center gap-1.5 shrink-0" title="Manage Partner Capital">
-          <i data-lucide="wallet" class="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400"></i>
+        <button id="btnOpenCapitalModal" type="button" class="hidden sm:flex min-h-[36px] px-2.5 py-1.5 text-xs font-medium rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 shadow-sm transition items-center gap-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Partner Capital &amp; Tax Settings">
+          <i data-lucide="wallet" aria-hidden="true" class="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400"></i>
           <span>Capital</span>
         </button>
 
         <!-- Quick Add Trade Button -->
-        <button id="btnOpenTradeModal" class="px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-md shadow-emerald-500/20 active:scale-95 transition flex items-center gap-1 shrink-0">
-          <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+        <button id="btnOpenTradeModal" type="button" aria-label="Add new trade" class="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-0 px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-slate-950 shadow-md shadow-emerald-500/20 active:scale-95 transition flex items-center justify-center gap-1.5 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900" title="Add Trade (Shortcut: N)">
+          <i data-lucide="plus-circle" aria-hidden="true" class="w-4 h-4 sm:w-3.5 sm:h-3.5"></i>
           <span class="hidden sm:inline">Add Trade</span>
         </button>
 
-        <!-- More Dropdown (Backup / Restore / Cloud Sync / Reset / Mobile Capital) -->
+        <!-- More Dropdown (Cloud Sync / Capital / Strategies / Backup / Restore / Clear / Reset) -->
         <div class="relative shrink-0">
-          <button id="btnDataMenu" class="p-1.5 sm:p-2 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 shadow-sm transition flex items-center justify-center shrink-0 relative" title="More Options">
-            <span id="cloudSyncMenuDotMobile" class="w-2 h-2 rounded-full bg-slate-400 absolute top-1 right-1 md:hidden"></span>
-            <i data-lucide="more-vertical" class="w-3.5 h-3.5 sm:w-4 sm:h-4"></i>
+          <button id="btnDataMenu" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="dataMenuDropdown" aria-label="More options" class="min-h-[40px] min-w-[40px] sm:min-h-[36px] sm:min-w-[36px] p-2 rounded-lg bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white border border-slate-200 dark:border-slate-700 shadow-sm transition flex items-center justify-center shrink-0 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="More Options">
+            <span id="cloudSyncMenuDotMobile" aria-hidden="true" class="w-2 h-2 rounded-full bg-slate-400 absolute top-1.5 right-1.5 md:hidden"></span>
+            <i data-lucide="more-vertical" aria-hidden="true" class="w-4 h-4"></i>
           </button>
-          <div id="dataMenuDropdown" class="hidden absolute right-0 mt-2 w-56 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl py-1 z-40 text-xs">
+          <div id="dataMenuDropdown" role="menu" aria-label="More options" class="hidden absolute right-0 mt-2 w-60 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl py-1 z-40 text-xs">
             <!-- Cloud Sync Menu Item -->
-            <button id="btnCloudSyncMenuItem" class="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-between font-medium">
+            <button id="btnCloudSyncMenuItem" type="button" role="menuitem" class="w-full text-left px-4 min-h-[40px] py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center justify-between font-medium focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-700">
               <span class="flex items-center gap-2">
-                <i data-lucide="cloud" class="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400"></i> Cloud Realtime Sync
+                <i data-lucide="cloud" aria-hidden="true" class="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400"></i> Cloud Sync
               </span>
-              <span id="cloudSyncMenuBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-400 font-mono">Offline</span>
+              <span id="cloudSyncMenuBadge" class="text-[11px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-mono">Offline</span>
             </button>
             <div class="border-t border-slate-200 dark:border-slate-700 my-1"></div>
             <!-- Mobile-only quick access to Capital modal -->
-            <button id="btnOpenCapitalMobile" class="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2 sm:hidden font-medium">
-              <i data-lucide="wallet" class="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400"></i> Partner Capital & Settings
+            <button id="btnOpenCapitalMobile" type="button" role="menuitem" class="w-full text-left px-4 min-h-[40px] py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2 sm:hidden font-medium focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-700">
+              <i data-lucide="wallet" aria-hidden="true" class="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400"></i> Partner Capital &amp; Tax
             </button>
-            <div class="border-t border-slate-200 dark:border-slate-700 my-1 sm:hidden"></div>
-            <button id="btnExportJSON" class="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2">
-              <i data-lucide="download" class="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400"></i> Export Backup (.json)
+            <button id="btnMenuManageStrategies" type="button" role="menuitem" class="w-full text-left px-4 min-h-[40px] py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2 font-medium focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-700">
+              <i data-lucide="tag" aria-hidden="true" class="w-3.5 h-3.5 text-purple-700 dark:text-purple-400"></i> Manage Strategies
             </button>
-            <button id="btnExportCSV" class="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2">
-              <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-teal-500 dark:text-teal-400"></i> Export CSV (.csv)
+            <div class="border-t border-slate-200 dark:border-slate-700 my-1"></div>
+            <button id="btnExportJSON" type="button" role="menuitem" class="w-full text-left px-4 min-h-[40px] py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2 focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-700">
+              <i data-lucide="download" aria-hidden="true" class="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400"></i> Export Backup (.json)
             </button>
-            <label class="w-full text-left px-4 py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2 cursor-pointer">
-              <i data-lucide="upload" class="w-3.5 h-3.5 text-blue-500 dark:text-blue-400"></i> Import Backup (.json)
-              <input type="file" id="importFileInput" accept=".json" class="hidden" />
+            <button id="btnExportCSV" type="button" role="menuitem" class="w-full text-left px-4 min-h-[40px] py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2 focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-700">
+              <i data-lucide="file-spreadsheet" aria-hidden="true" class="w-3.5 h-3.5 text-teal-700 dark:text-teal-400"></i> Export CSV (.csv)
+            </button>
+            <label for="importFileInput" role="menuitem" class="w-full text-left px-4 min-h-[40px] py-2 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 flex items-center gap-2 cursor-pointer focus-within:ring-2 focus-within:ring-inset focus-within:ring-emerald-500">
+              <i data-lucide="upload" aria-hidden="true" class="w-3.5 h-3.5 text-blue-700 dark:text-blue-400"></i> Import Backup (.json)
+              <input type="file" id="importFileInput" accept=".json" class="sr-only" />
             </label>
             <div class="border-t border-slate-200 dark:border-slate-700 my-1"></div>
-            <label class="w-full text-left px-4 py-2 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center gap-2 cursor-pointer font-medium">
-              <i data-lucide="file-input" class="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400"></i> Import Zerodha Tradebook (.csv)
-              <input type="file" id="importZerodhaInput" accept=".csv" class="hidden" />
+            <label for="importZerodhaInput" role="menuitem" class="w-full text-left px-4 min-h-[40px] py-2 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center gap-2 cursor-pointer font-medium focus-within:ring-2 focus-within:ring-inset focus-within:ring-emerald-500">
+              <i data-lucide="file-input" aria-hidden="true" class="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400"></i> Import Zerodha Tradebook (.csv / .xlsx)
+              <input type="file" id="importZerodhaInput" accept=".csv,.xlsx,.xls" class="sr-only" />
             </label>
             <div class="border-t border-slate-200 dark:border-slate-700 my-1"></div>
-            <button id="btnResetData" class="w-full text-left px-4 py-2 hover:bg-red-50 dark:hover:bg-red-500/10 text-red-600 dark:text-red-400 flex items-center gap-2">
-              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Reset to Sample Data
+            <button id="btnClearAllTrades" type="button" role="menuitem" class="w-full text-left px-4 min-h-[40px] py-2 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-rose-700 dark:text-rose-400 flex items-center gap-2 focus-visible:outline-none focus-visible:bg-rose-50 dark:focus-visible:bg-rose-500/10">
+              <i data-lucide="trash-2" aria-hidden="true" class="w-3.5 h-3.5"></i> Clear All Trades
+            </button>
+            <button id="btnResetData" type="button" role="menuitem" class="w-full text-left px-4 min-h-[40px] py-2 hover:bg-rose-50 dark:hover:bg-rose-500/10 text-rose-700 dark:text-rose-400 flex items-center gap-2 focus-visible:outline-none focus-visible:bg-rose-50 dark:focus-visible:bg-rose-500/10">
+              <i data-lucide="refresh-cw" aria-hidden="true" class="w-3.5 h-3.5"></i> Reset to Sample Data
             </button>
           </div>
         </div>
-      </div>
+      </nav>
     </div>
   </header>
 
   <!-- Main Container (Full Page Width) -->
-  <main class="w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 sm:space-y-5 overflow-x-hidden">
+  <main id="mainContent" class="safe-main w-full max-w-full px-3 sm:px-6 lg:px-8 py-4 sm:py-5 space-y-4 sm:space-y-5">
 
-    <!-- Top KPI Cards (5 Cards Line up) -->
-    <section class="grid grid-cols-2 md:grid-cols-6 lg:grid-cols-5 gap-2.5 sm:gap-4">
-      <!-- 1. Active Total Capital -->
-      <div class="col-span-2 md:col-span-2 lg:col-span-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors">
-        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
-          <span>Active Total Capital</span>
-          <i data-lucide="vault" class="w-4 h-4 text-emerald-500 dark:text-emerald-400"></i>
-        </div>
-        <div id="kpiTotalCapital" class="text-lg sm:text-xl font-bold mono text-slate-900 dark:text-white">₹0.00</div>
-        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-1">
-          <span id="kpiInvestedCapital" class="text-slate-700 dark:text-slate-300 font-medium">₹0</span> deployed
-        </div>
-        <div class="absolute -right-4 -bottom-4 w-16 h-16 bg-emerald-500/5 rounded-full blur-xl"></div>
+    <!-- Dismissible Sample Data Banner -->
+    <div id="sampleDataBanner" role="status" class="hidden rounded-2xl border border-amber-300 dark:border-amber-500/40 bg-amber-50 dark:bg-amber-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs shadow-sm">
+      <div class="flex items-start sm:items-center gap-2.5 text-amber-900 dark:text-amber-200 min-w-0">
+        <i data-lucide="info" aria-hidden="true" class="w-4 h-4 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0"></i>
+        <p class="leading-relaxed">
+          <strong class="font-semibold">Viewing Sample Data:</strong> These example trades help you explore Swinglytics. Clear them or update Partner Capital before tracking your own portfolio.
+        </p>
       </div>
-
-      <!-- 2. Gross P&L Card -->
-      <div class="col-span-1 md:col-span-2 lg:col-span-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors">
-        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
-          <span>Gross P&L</span>
-          <i data-lucide="trending-up" class="w-4 h-4 text-emerald-500 dark:text-emerald-400"></i>
-        </div>
-        <div id="kpiGrossPnLCard" class="text-lg sm:text-xl font-bold mono text-emerald-600 dark:text-emerald-400">₹0.00</div>
-        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center justify-between">
-          <span>Charges: <span id="kpiChargesPaid" class="text-amber-600 dark:text-amber-400 font-medium">₹0</span></span>
-        </div>
-        <div class="absolute -right-4 -bottom-4 w-16 h-16 bg-emerald-500/5 rounded-full blur-xl"></div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btnSampleStartFresh" type="button" class="min-h-[38px] sm:min-h-[32px] px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600">
+          Start Fresh
+        </button>
+        <button id="btnDismissSampleBanner" type="button" aria-label="Dismiss sample data notice" class="min-h-[38px] min-w-[38px] sm:min-h-[32px] sm:min-w-[32px] px-2 py-1.5 rounded-lg border border-amber-300 dark:border-amber-500/40 hover:bg-amber-100 dark:hover:bg-amber-500/20 text-amber-900 dark:text-amber-200 font-medium transition flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600">
+          <i data-lucide="x" aria-hidden="true" class="w-4 h-4"></i>
+        </button>
       </div>
+    </div>
 
-      <!-- 3. Net Realized P&L -->
-      <div class="col-span-1 md:col-span-2 lg:col-span-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors">
-        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
-          <span>Net Realized P&L</span>
-          <i data-lucide="bar-chart-2" class="w-4 h-4 text-teal-500 dark:text-teal-400"></i>
-        </div>
-        <div id="kpiNetPnL" class="text-lg sm:text-xl font-bold mono text-emerald-600 dark:text-emerald-400">₹0.00</div>
-        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex items-center justify-between">
-          <span>Tax: <span id="kpiTaxPaid" class="text-amber-600 dark:text-amber-400 font-medium">₹0</span></span>
-        </div>
-        <div class="absolute -right-4 -bottom-4 w-16 h-16 bg-teal-500/5 rounded-full blur-xl"></div>
+    <!-- Empty State Onboarding Card (shown when trades.length === 0) -->
+    <section id="emptyStateCard" class="hidden rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/50 p-6 sm:p-10 text-center space-y-4 shadow-sm">
+      <div class="w-12 h-12 mx-auto rounded-2xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
+        <i data-lucide="candlestick-chart" aria-hidden="true" class="w-6 h-6"></i>
       </div>
-
-      <!-- 4. Win Rate & Trades -->
-      <div class="col-span-1 md:col-span-3 lg:col-span-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors">
-        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
-          <span>Win Rate</span>
-          <i data-lucide="target" class="w-4 h-4 text-purple-500 dark:text-purple-400"></i>
-        </div>
-        <div class="flex items-baseline gap-2">
-          <div id="kpiWinRate" class="text-lg sm:text-xl font-bold mono text-slate-900 dark:text-white">0%</div>
-          <span id="kpiTradeCounts" class="text-xs text-slate-500 dark:text-slate-400 font-mono">(0W / 0L)</span>
-        </div>
-        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-          Closed Trades: <span id="kpiTotalTrades" class="font-semibold text-slate-800 dark:text-slate-200">0</span>
-        </div>
-        <div class="absolute -right-4 -bottom-4 w-16 h-16 bg-purple-500/5 rounded-full blur-xl"></div>
+      <div class="max-w-md mx-auto space-y-1.5">
+        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white">No trades logged yet</h2>
+        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+          Track swing trades with automatic NSE/BSE live prices, Zerodha delivery charges, STCG tax estimates, and partner profit splits.
+        </p>
       </div>
-
-      <!-- 5. Profit Factor / ROI -->
-      <div class="col-span-1 md:col-span-3 lg:col-span-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors">
-        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400 text-xs font-medium mb-1">
-          <span>Profit Factor & Avg</span>
-          <i data-lucide="pie-chart" class="w-4 h-4 text-blue-500 dark:text-blue-400"></i>
-        </div>
-        <div id="kpiProfitFactor" class="text-lg sm:text-xl font-bold mono text-slate-900 dark:text-white">0.00</div>
-        <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex justify-between">
-          <span>W: <span id="kpiAvgWin" class="text-emerald-600 dark:text-emerald-400 font-mono">₹0</span></span>
-          <span>L: <span id="kpiAvgLoss" class="text-rose-600 dark:text-rose-400 font-mono">₹0</span></span>
-        </div>
-        <div class="absolute -right-4 -bottom-4 w-16 h-16 bg-blue-500/5 rounded-full blur-xl"></div>
+      <div class="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+        <button id="btnEmptyAddTrade" type="button" class="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-bold flex items-center gap-1.5 shadow-sm transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
+          <i data-lucide="plus-circle" aria-hidden="true" class="w-4 h-4"></i> Add First Trade
+        </button>
+        <button id="btnEmptyImportZerodha" type="button" class="min-h-[42px] px-4 py-2 rounded-xl bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-600 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          <i data-lucide="file-input" aria-hidden="true" class="w-4 h-4 text-emerald-700 dark:text-emerald-400"></i> Import Zerodha Tradebook (.csv / .xlsx)
+        </button>
+        <button id="btnEmptyLoadSample" type="button" class="min-h-[42px] px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs sm:text-sm font-semibold flex items-center gap-1.5 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          <i data-lucide="sparkles" aria-hidden="true" class="w-4 h-4 text-amber-700 dark:text-amber-400"></i> Load Sample Data
+        </button>
       </div>
     </section>
 
-    <!-- ⚡ Performance Edge & Streaks Bar -->
-    <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
+    <!-- Top KPI Cards (5 Cards Line up) -->
+    <section aria-label="Portfolio key metrics" class="grid grid-cols-2 md:grid-cols-6 lg:grid-cols-5 gap-2.5 sm:gap-4">
+      <!-- 1. Active Total Capital -->
+      <div class="col-span-2 md:col-span-2 lg:col-span-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors min-w-0">
+        <div class="flex items-center justify-between gap-1 text-slate-600 dark:text-slate-400 text-xs font-medium mb-1">
+          <span class="flex items-center gap-1 min-w-0">
+            <span class="truncate">Active Total Capital</span>
+            <button type="button" class="inline-flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="All-time partner initial capital plus cumulative net realized P&amp;L across closed trades." aria-label="About Active Total Capital">
+              <i data-lucide="help-circle" aria-hidden="true" class="w-3.5 h-3.5"></i>
+            </button>
+          </span>
+          <i data-lucide="vault" aria-hidden="true" class="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0"></i>
+        </div>
+        <div id="kpiTotalCapital" class="text-lg sm:text-xl font-bold mono text-slate-900 dark:text-white break-words">₹0.00</div>
+        <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-1 flex items-center flex-wrap gap-x-1">
+          <span>Total Turnover:</span>
+          <span id="kpiInvestedCapital" class="text-slate-800 dark:text-slate-200 font-semibold mono">₹0.00</span>
+        </div>
+        <div class="absolute -right-4 -bottom-4 w-16 h-16 bg-emerald-500/5 rounded-full blur-xl pointer-events-none"></div>
+      </div>
+
+      <!-- 2. P&L After Charges (Pre-Tax) -->
+      <div class="col-span-1 md:col-span-2 lg:col-span-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors min-w-0">
+        <div class="flex items-center justify-between gap-1 text-slate-600 dark:text-slate-400 text-xs font-medium mb-1">
+          <span class="flex items-center gap-1 min-w-0">
+            <span class="leading-snug">P&amp;L After Charges (Pre-Tax)</span>
+            <button type="button" class="inline-flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Gross realized P&amp;L minus estimated Zerodha delivery charges (STT, exchange, SEBI, stamp duty, DP, GST), before STCG tax." aria-label="About P&amp;L After Charges">
+              <i data-lucide="help-circle" aria-hidden="true" class="w-3.5 h-3.5"></i>
+            </button>
+          </span>
+          <i data-lucide="trending-up" aria-hidden="true" class="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0"></i>
+        </div>
+        <div id="kpiGrossPnLCard" class="text-lg sm:text-xl font-bold mono text-emerald-700 dark:text-emerald-400 break-words">₹0.00</div>
+        <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-1 flex items-center flex-wrap gap-x-1">
+          <span>Charges:</span>
+          <span id="kpiChargesPaid" class="text-amber-700 dark:text-amber-400 font-semibold mono">₹0.00</span>
+        </div>
+        <div class="absolute -right-4 -bottom-4 w-16 h-16 bg-emerald-500/5 rounded-full blur-xl pointer-events-none"></div>
+      </div>
+
+      <!-- 3. Net Realized P&L -->
+      <div class="col-span-1 md:col-span-2 lg:col-span-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors min-w-0">
+        <div class="flex items-center justify-between gap-1 text-slate-600 dark:text-slate-400 text-xs font-medium mb-1">
+          <span class="flex items-center gap-1 min-w-0">
+            <span class="leading-snug">Net Realized P&amp;L</span>
+            <button type="button" class="inline-flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Realized profit or loss across closed trades after Zerodha charges and STCG tax." aria-label="About Net Realized P&amp;L">
+              <i data-lucide="help-circle" aria-hidden="true" class="w-3.5 h-3.5"></i>
+            </button>
+          </span>
+          <i data-lucide="bar-chart-2" aria-hidden="true" class="w-4 h-4 text-teal-700 dark:text-teal-400 shrink-0"></i>
+        </div>
+        <div id="kpiNetPnL" class="text-lg sm:text-xl font-bold mono text-emerald-700 dark:text-emerald-400 break-words">₹0.00</div>
+        <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-1 flex items-center flex-wrap gap-x-1">
+          <span>STCG Tax:</span>
+          <span id="kpiTaxPaid" class="text-amber-700 dark:text-amber-400 font-semibold mono">₹0.00</span>
+        </div>
+        <div class="absolute -right-4 -bottom-4 w-16 h-16 bg-teal-500/5 rounded-full blur-xl pointer-events-none"></div>
+      </div>
+
+      <!-- 4. Win Rate & Trades -->
+      <div class="col-span-1 md:col-span-3 lg:col-span-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors min-w-0">
+        <div class="flex items-center justify-between gap-1 text-slate-600 dark:text-slate-400 text-xs font-medium mb-1">
+          <span class="flex items-center gap-1 min-w-0">
+            <span class="truncate">Win Rate</span>
+            <button type="button" class="inline-flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Percentage of closed trades with positive net P&amp;L (after tax and charges)." aria-label="About Win Rate">
+              <i data-lucide="help-circle" aria-hidden="true" class="w-3.5 h-3.5"></i>
+            </button>
+          </span>
+          <i data-lucide="target" aria-hidden="true" class="w-4 h-4 text-purple-700 dark:text-purple-400 shrink-0"></i>
+        </div>
+        <div class="flex items-baseline flex-wrap gap-x-2 gap-y-0.5">
+          <div id="kpiWinRate" class="text-lg sm:text-xl font-bold mono text-slate-900 dark:text-white">0.0%</div>
+          <span id="kpiTradeCounts" class="text-xs text-slate-600 dark:text-slate-400 font-mono">(0W / 0L)</span>
+        </div>
+        <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-1">
+          Closed Trades: <span id="kpiTotalTrades" class="font-semibold text-slate-800 dark:text-slate-200 mono">0</span>
+        </div>
+        <div class="absolute -right-4 -bottom-4 w-16 h-16 bg-purple-500/5 rounded-full blur-xl pointer-events-none"></div>
+      </div>
+
+      <!-- 5. Profit Factor & Avg -->
+      <div class="col-span-1 md:col-span-3 lg:col-span-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors min-w-0">
+        <div class="flex items-center justify-between gap-1 text-slate-600 dark:text-slate-400 text-xs font-medium mb-1">
+          <span class="flex items-center gap-1 min-w-0">
+            <span class="leading-snug">Profit Factor &amp; Avg</span>
+            <button type="button" class="inline-flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Total winning P&amp;L divided by total losing P&amp;L (shows ∞ when there are no losses). Avg win and loss shown below." aria-label="About Profit Factor and Average">
+              <i data-lucide="help-circle" aria-hidden="true" class="w-3.5 h-3.5"></i>
+            </button>
+          </span>
+          <i data-lucide="pie-chart" aria-hidden="true" class="w-4 h-4 text-blue-700 dark:text-blue-400 shrink-0"></i>
+        </div>
+        <div id="kpiProfitFactor" class="text-lg sm:text-xl font-bold mono text-slate-900 dark:text-white">0.00</div>
+        <div class="text-[11px] text-slate-600 dark:text-slate-400 mt-1 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
+          <span>W: <span id="kpiAvgWin" class="text-emerald-700 dark:text-emerald-400 font-semibold mono">₹0</span></span>
+          <span>L: <span id="kpiAvgLoss" class="text-rose-700 dark:text-rose-400 font-semibold mono">₹0</span></span>
+        </div>
+        <div class="absolute -right-4 -bottom-4 w-16 h-16 bg-blue-500/5 rounded-full blur-xl pointer-events-none"></div>
+      </div>
+    </section>
+
+    <!-- Performance Edge & Streaks Bar -->
+    <section aria-label="Performance edge and streaks" class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3.5">
       <!-- 1. Win & Loss Streaks -->
-      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 shadow-sm dark:shadow-none flex items-center gap-3 transition-colors">
-        <div class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-500 flex items-center justify-center shrink-0">
-          <i data-lucide="flame" class="w-5 h-5"></i>
+      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3 sm:p-3.5 shadow-sm dark:shadow-none flex items-start sm:items-center gap-2 sm:gap-3 transition-colors min-w-0">
+        <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-amber-500/10 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+          <i data-lucide="flame" aria-hidden="true" class="w-4 h-4 sm:w-5 sm:h-5"></i>
         </div>
         <div class="min-w-0 flex-1">
-          <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">Best Win Streak</div>
-          <div id="streakBestWin" class="text-sm sm:text-base font-bold mono text-slate-900 dark:text-white">0 Trades</div>
-          <div id="streakCurrent" class="text-[10px] text-slate-500 dark:text-slate-400 truncate">Current: 0W streak</div>
+          <div class="text-[11px] text-slate-600 dark:text-slate-400 font-medium leading-snug flex items-center gap-1">
+            <span>Best Win Streak</span>
+            <button type="button" class="text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Longest consecutive run of winning closed trades (W = wins, L = losses)." aria-label="About Best Win Streak">
+              <i data-lucide="help-circle" aria-hidden="true" class="w-3 h-3"></i>
+            </button>
+          </div>
+          <div id="streakBestWin" class="text-sm sm:text-base font-bold mono text-slate-900 dark:text-white leading-snug break-words">0 trades</div>
+          <div id="streakCurrent" class="text-[11px] text-slate-600 dark:text-slate-400 leading-snug break-words">Current: 0W</div>
         </div>
       </div>
 
       <!-- 2. Max Drawdown (MDD) -->
-      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 shadow-sm dark:shadow-none flex items-center gap-3 transition-colors">
-        <div class="w-10 h-10 rounded-xl bg-rose-500/10 text-rose-500 flex items-center justify-center shrink-0">
-          <i data-lucide="trending-down" class="w-5 h-5"></i>
+      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3 sm:p-3.5 shadow-sm dark:shadow-none flex items-start sm:items-center gap-2 sm:gap-3 transition-colors min-w-0">
+        <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-rose-500/10 text-rose-700 dark:text-rose-400 flex items-center justify-center shrink-0">
+          <i data-lucide="trending-down" aria-hidden="true" class="w-4 h-4 sm:w-5 sm:h-5"></i>
         </div>
         <div class="min-w-0 flex-1">
-          <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">Max Drawdown (MDD)</div>
-          <div id="mddAmount" class="text-sm sm:text-base font-bold mono text-rose-600 dark:text-rose-400">₹0.00</div>
-          <div id="mddPercent" class="text-[10px] text-rose-500/80 font-mono">0.00% from peak</div>
+          <div class="text-[11px] text-slate-600 dark:text-slate-400 font-medium leading-snug flex items-center gap-1">
+            <span>Max Drawdown</span>
+            <button type="button" class="text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 shrink-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Largest peak-to-trough decline in cumulative equity across closed trades." aria-label="About Max Drawdown">
+              <i data-lucide="help-circle" aria-hidden="true" class="w-3 h-3"></i>
+            </button>
+          </div>
+          <div id="mddAmount" class="text-sm sm:text-base font-bold mono text-rose-700 dark:text-rose-400 leading-snug break-words">₹0.00</div>
+          <div id="mddPercent" class="text-[11px] text-rose-700 dark:text-rose-400 font-mono leading-snug break-words">0.0% from peak</div>
         </div>
       </div>
 
       <!-- 3. Avg Holding Time -->
-      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 shadow-sm dark:shadow-none flex items-center gap-3 transition-colors">
-        <div class="w-10 h-10 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center shrink-0">
-          <i data-lucide="clock" class="w-5 h-5"></i>
+      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3 sm:p-3.5 shadow-sm dark:shadow-none flex items-start sm:items-center gap-2 sm:gap-3 transition-colors min-w-0">
+        <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-indigo-500/10 text-indigo-700 dark:text-indigo-400 flex items-center justify-center shrink-0">
+          <i data-lucide="clock" aria-hidden="true" class="w-4 h-4 sm:w-5 sm:h-5"></i>
         </div>
         <div class="min-w-0 flex-1">
-          <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">Avg Holding Time</div>
-          <div id="holdingAvgWins" class="text-sm sm:text-base font-bold mono text-emerald-600 dark:text-emerald-400">0d <span class="text-xs font-normal text-slate-400">(Wins)</span></div>
-          <div id="holdingAvgLoss" class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">Losses: 0d avg</div>
+          <div class="text-[11px] text-slate-600 dark:text-slate-400 font-medium leading-snug">Avg Holding Time</div>
+          <div id="holdingAvgWins" class="text-sm sm:text-base font-bold mono text-emerald-700 dark:text-emerald-400 leading-snug break-words">0d <span class="text-xs font-normal text-slate-600 dark:text-slate-400">(Wins)</span></div>
+          <div id="holdingAvgLoss" class="text-[11px] text-slate-600 dark:text-slate-400 font-mono leading-snug break-words">Losses: 0d avg</div>
         </div>
       </div>
 
       <!-- 4. Best & Worst Trade -->
-      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3.5 shadow-sm dark:shadow-none flex items-center gap-3 transition-colors">
-        <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0">
-          <i data-lucide="award" class="w-5 h-5"></i>
+      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3 sm:p-3.5 shadow-sm dark:shadow-none flex items-start sm:items-center gap-2 sm:gap-3 transition-colors min-w-0">
+        <div class="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+          <i data-lucide="award" aria-hidden="true" class="w-4 h-4 sm:w-5 sm:h-5"></i>
         </div>
         <div class="min-w-0 flex-1">
-          <div class="text-[11px] text-slate-500 dark:text-slate-400 font-medium truncate">Best Trade</div>
-          <div id="bestTradeText" class="text-sm sm:text-base font-bold mono text-emerald-600 dark:text-emerald-400 truncate">-</div>
-          <div id="worstTradeText" class="text-[10px] text-rose-500/80 font-mono truncate">Worst: -</div>
+          <div class="text-[11px] text-slate-600 dark:text-slate-400 font-medium leading-snug">Best &amp; Worst Trade</div>
+          <div id="bestTradeText" class="text-xs sm:text-sm xl:text-base font-bold mono text-emerald-700 dark:text-emerald-400 leading-snug">-</div>
+          <div id="worstTradeText" class="text-[11px] text-rose-700 dark:text-rose-400 font-mono leading-snug">Worst: -</div>
         </div>
       </div>
     </section>
 
-    <!-- Partner Share Cards (Person 1 & Person 2) -->
-    <section class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+    <!-- Partner Share Cards (Partner 1 & Partner 2) -->
+    <section aria-label="Partner capital shares" class="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
       <!-- Partner 1 Card -->
-      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors">
-        <div class="flex items-center justify-between mb-3">
-          <div class="flex items-center gap-2 sm:gap-2.5">
-            <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-500/10 dark:bg-blue-500/20 text-blue-600 dark:text-blue-400 border border-blue-500/20 dark:border-blue-500/30 flex items-center justify-center font-bold text-xs sm:text-sm">
+      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div aria-hidden="true" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-blue-500/10 dark:bg-blue-500/20 text-blue-700 dark:text-blue-400 border border-blue-500/20 dark:border-blue-500/30 flex items-center justify-center font-bold text-xs sm:text-sm shrink-0">
               P1
             </div>
-            <div>
-              <h2 id="partner1NameDisplay" class="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base">Person 1</h2>
-              <span id="partner1SharePercent" class="text-[11px] sm:text-xs text-blue-600 dark:text-blue-400 font-semibold">100% Capital Share</span>
+            <div class="min-w-0">
+              <h2 id="partner1NameDisplay" class="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base truncate">Partner 1</h2>
+              <span id="partner1SharePercent" class="text-[11px] sm:text-xs text-blue-700 dark:text-blue-400 font-semibold">100% Capital Share</span>
             </div>
           </div>
-          <span class="text-[11px] sm:text-xs px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 font-mono border border-slate-200 dark:border-slate-600">Active</span>
+          <span class="text-[11px] sm:text-xs px-2.5 py-0.5 sm:py-1 rounded-full bg-slate-100 dark:bg-slate-700/60 text-slate-700 dark:text-slate-200 font-mono border border-slate-200 dark:border-slate-600 shrink-0">Active</span>
         </div>
 
-        <div class="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 dark:border-slate-700/60">
+        <div class="grid grid-cols-3 gap-2 pt-3 border-t border-slate-200/80 dark:border-slate-700/60">
           <div class="min-w-0">
-            <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">Current Capital</div>
-            <div id="p1CurrentCap" class="text-xs sm:text-sm md:text-base font-bold mono text-slate-900 dark:text-white mt-0.5 truncate">₹0.00</div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">Current Capital</div>
+            <div id="p1CurrentCap" class="text-xs sm:text-sm md:text-base font-bold mono text-slate-900 dark:text-white mt-0.5 break-words">₹0.00</div>
           </div>
           <div class="min-w-0">
-            <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">Net Profit Share</div>
-            <div id="p1ProfitShare" class="text-xs sm:text-sm md:text-base font-bold mono text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">₹0.00</div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-400 leading-snug flex items-center gap-1">
+              <span>Net P&amp;L Share</span>
+            </div>
+            <div id="p1ProfitShare" class="text-xs sm:text-sm md:text-base font-bold mono text-emerald-700 dark:text-emerald-400 mt-0.5 break-words">₹0.00</div>
           </div>
           <div class="min-w-0">
-            <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">Loss Absorbed</div>
-            <div id="p1LossShare" class="text-xs sm:text-sm md:text-base font-bold mono text-rose-600 dark:text-rose-400 mt-0.5 truncate">₹0.00</div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">Losses Absorbed</div>
+            <div id="p1LossShare" class="text-xs sm:text-sm md:text-base font-bold mono text-rose-700 dark:text-rose-400 mt-0.5 break-words">₹0.00</div>
           </div>
         </div>
       </div>
 
       <!-- Partner 2 Card -->
-      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors">
-        <div class="flex items-center justify-between mb-3">
-          <div class="flex items-center gap-2 sm:gap-2.5">
-            <div class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-purple-500/10 dark:bg-purple-500/20 text-purple-600 dark:text-purple-400 border border-purple-500/20 dark:border-purple-500/30 flex items-center justify-center font-bold text-xs sm:text-sm">
+      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5 relative overflow-hidden shadow-sm dark:shadow-none backdrop-blur transition-colors min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-3">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div aria-hidden="true" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-purple-500/10 dark:bg-purple-500/20 text-purple-700 dark:text-purple-400 border border-purple-500/20 dark:border-purple-500/30 flex items-center justify-center font-bold text-xs sm:text-sm shrink-0">
               P2
             </div>
-            <div>
-              <h2 id="partner2NameDisplay" class="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base">Person 2</h2>
-              <span id="partner2SharePercent" class="text-[11px] sm:text-xs text-purple-600 dark:text-purple-400 font-semibold">0% Capital Share</span>
+            <div class="min-w-0">
+              <h2 id="partner2NameDisplay" class="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base truncate">Partner 2</h2>
+              <span id="partner2SharePercent" class="text-[11px] sm:text-xs text-purple-700 dark:text-purple-400 font-semibold">0% Capital Share</span>
             </div>
           </div>
-          <span class="text-[11px] sm:text-xs px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-full bg-slate-100 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 font-mono border border-slate-200 dark:border-slate-600">Active</span>
+          <span class="text-[11px] sm:text-xs px-2.5 py-0.5 sm:py-1 rounded-full bg-slate-100 dark:bg-slate-700/60 text-slate-700 dark:text-slate-200 font-mono border border-slate-200 dark:border-slate-600 shrink-0">Active</span>
         </div>
 
-        <div class="grid grid-cols-3 gap-2 pt-3 border-t border-slate-100 dark:border-slate-700/60">
+        <div class="grid grid-cols-3 gap-2 pt-3 border-t border-slate-200/80 dark:border-slate-700/60">
           <div class="min-w-0">
-            <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">Current Capital</div>
-            <div id="p2CurrentCap" class="text-xs sm:text-sm md:text-base font-bold mono text-slate-900 dark:text-white mt-0.5 truncate">₹0.00</div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">Current Capital</div>
+            <div id="p2CurrentCap" class="text-xs sm:text-sm md:text-base font-bold mono text-slate-900 dark:text-white mt-0.5 break-words">₹0.00</div>
           </div>
           <div class="min-w-0">
-            <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">Net Profit Share</div>
-            <div id="p2ProfitShare" class="text-xs sm:text-sm md:text-base font-bold mono text-emerald-600 dark:text-emerald-400 mt-0.5 truncate">₹0.00</div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">Net P&amp;L Share</div>
+            <div id="p2ProfitShare" class="text-xs sm:text-sm md:text-base font-bold mono text-emerald-700 dark:text-emerald-400 mt-0.5 break-words">₹0.00</div>
           </div>
           <div class="min-w-0">
-            <div class="text-[10px] sm:text-[11px] text-slate-500 dark:text-slate-400 truncate">Loss Absorbed</div>
-            <div id="p2LossShare" class="text-xs sm:text-sm md:text-base font-bold mono text-rose-600 dark:text-rose-400 mt-0.5 truncate">₹0.00</div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-400 leading-snug">Losses Absorbed</div>
+            <div id="p2LossShare" class="text-xs sm:text-sm md:text-base font-bold mono text-rose-700 dark:text-rose-400 mt-0.5 break-words">₹0.00</div>
           </div>
         </div>
       </div>
     </section>
 
     <!-- Visual Charts Section -->
-    <section class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+    <section aria-label="Performance charts" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <!-- Cumulative P&L Growth Chart -->
-      <div class="lg:col-span-2 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-5 shadow-sm dark:shadow-none transition-colors">
-        <div class="flex items-center justify-between mb-4">
+      <div class="lg:col-span-2 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5 shadow-sm dark:shadow-none transition-colors min-w-0">
+        <div class="flex items-center justify-between gap-2 mb-4">
           <div>
-            <h2 class="font-bold text-slate-900 dark:text-slate-200 text-sm sm:text-base">Cumulative P&L Growth</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Trade-by-trade performance trajectory</p>
+            <h2 class="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base">Cumulative P&amp;L Growth</h2>
+            <p class="text-xs text-slate-600 dark:text-slate-400">Chronological net P&amp;L trajectory across closed trades</p>
           </div>
-          <span class="text-xs font-mono text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">Live</span>
+          <span class="text-[11px] font-mono font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20 shrink-0">Closed Trades</span>
         </div>
-        <div class="h-64">
-          <canvas id="growthChart"></canvas>
+        <div class="relative h-64">
+          <canvas id="growthChart" aria-label="Cumulative net P&amp;L growth line chart" role="img"></canvas>
+          <div id="equityChartEmpty" class="hidden absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-slate-50/90 dark:bg-slate-900/80 text-center p-4">
+            <i data-lucide="line-chart" aria-hidden="true" class="w-6 h-6 text-slate-400 dark:text-slate-500 mb-1.5"></i>
+            <p class="text-xs font-medium text-slate-600 dark:text-slate-400">No closed trades in this period</p>
+          </div>
         </div>
       </div>
 
       <!-- Stock-wise P&L Chart -->
-      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-5 shadow-sm dark:shadow-none transition-colors">
+      <div class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-4 sm:p-5 shadow-sm dark:shadow-none transition-colors min-w-0">
         <div class="flex items-center justify-between mb-4">
           <div>
-            <h2 class="font-bold text-slate-900 dark:text-slate-200 text-sm sm:text-base">Stock-wise P&L</h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400">P&L distribution per symbol</p>
+            <h2 class="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base">Stock-wise P&amp;L</h2>
+            <p class="text-xs text-slate-600 dark:text-slate-400">Closed trade P&amp;L distribution per symbol</p>
           </div>
         </div>
-        <div class="h-64">
-          <canvas id="stockChart"></canvas>
+        <div class="relative h-64">
+          <canvas id="stockChart" aria-label="Stock-wise P&amp;L bar chart" role="img"></canvas>
+          <div id="stockChartEmpty" class="hidden absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-slate-50/90 dark:bg-slate-900/80 text-center p-4">
+            <i data-lucide="bar-chart-3" aria-hidden="true" class="w-6 h-6 text-slate-400 dark:text-slate-500 mb-1.5"></i>
+            <p class="text-xs font-medium text-slate-600 dark:text-slate-400">No closed trades in this period</p>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- 📅 Interactive Trading Calendar & Daily P&L Heatmap -->
-    <section class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3 sm:p-4 shadow-sm dark:shadow-none transition-colors max-w-4xl mx-auto w-full">
+    <!-- Interactive Trading Calendar & Daily P&L Heatmap -->
+    <section aria-label="Daily P&amp;L calendar" class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-3 sm:p-5 shadow-sm dark:shadow-none transition-colors w-full">
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3">
         <div>
-          <div class="flex items-center gap-2">
-            <h2 class="font-bold text-slate-900 dark:text-slate-100 text-xs sm:text-sm flex items-center gap-1.5">
-              <i data-lucide="calendar" class="w-4 h-4 text-emerald-500"></i>
-              Daily P&L Calendar
+          <div class="flex items-center flex-wrap gap-2">
+            <h2 class="font-bold text-slate-900 dark:text-slate-100 text-sm sm:text-base flex items-center gap-1.5">
+              <i data-lucide="calendar" aria-hidden="true" class="w-4 h-4 text-emerald-700 dark:text-emerald-400"></i>
+              Daily P&amp;L Calendar
             </h2>
-            <span id="calendarMonthLabel" class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 font-mono">
-              All Months
+            <span id="calendarMonthLabel" class="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 font-mono">
+              Current Month
             </span>
           </div>
-          <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">Click any active trading day to view closed trades & notes</p>
+          <p class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Click any active trading day to view closed trades</p>
         </div>
 
         <!-- Month Navigation & Monthly Calendar Stats -->
-        <div class="flex items-center gap-2 flex-wrap sm:flex-nowrap">
-          <div class="flex items-center bg-slate-100 dark:bg-slate-900/80 px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-700 text-xs gap-2.5">
+        <div class="flex items-center gap-2 flex-wrap">
+          <div class="flex items-center bg-slate-100 dark:bg-slate-900/80 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs gap-2.5">
             <div>
-              <span class="text-slate-400 text-[10px]">Win: </span>
-              <span id="calWinDays" class="font-bold text-emerald-500 font-mono">0</span>
+              <span class="text-slate-600 dark:text-slate-400 text-[11px]">Win: </span>
+              <span id="calWinDays" class="font-bold text-emerald-700 dark:text-emerald-400 font-mono">0</span>
             </div>
-            <div class="w-px h-2.5 bg-slate-300 dark:bg-slate-700"></div>
+            <div class="w-px h-3 bg-slate-300 dark:bg-slate-700"></div>
             <div>
-              <span class="text-slate-400 text-[10px]">Loss: </span>
-              <span id="calLossDays" class="font-bold text-rose-500 font-mono">0</span>
+              <span class="text-slate-600 dark:text-slate-400 text-[11px]">Loss: </span>
+              <span id="calLossDays" class="font-bold text-rose-700 dark:text-rose-400 font-mono">0</span>
             </div>
-            <div class="w-px h-2.5 bg-slate-300 dark:bg-slate-700"></div>
+            <div class="w-px h-3 bg-slate-300 dark:bg-slate-700"></div>
             <div>
-              <span class="text-slate-400 text-[10px]">Net: </span>
+              <span class="text-slate-600 dark:text-slate-400 text-[11px]">Net: </span>
               <span id="calMonthNet" class="font-bold text-slate-900 dark:text-white font-mono">₹0.00</span>
             </div>
           </div>
 
-          <div class="flex items-center gap-1">
-            <button id="btnCalPrevMonth" class="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition" title="Previous Month">
-              <i data-lucide="chevron-left" class="w-3.5 h-3.5"></i>
+          <div class="flex items-center gap-1 no-print">
+            <button id="btnCalPrevMonth" type="button" aria-label="Previous month" class="min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Previous Month">
+              <i data-lucide="chevron-left" aria-hidden="true" class="w-4 h-4"></i>
             </button>
-            <button id="btnCalToday" class="px-2 py-0.5 text-[11px] font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition" title="Current Month">
-              Current
+            <button id="btnCalToday" type="button" class="min-h-[40px] sm:min-h-[34px] px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Jump to current month">
+              This Month
             </button>
-            <button id="btnCalNextMonth" class="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition" title="Next Month">
-              <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+            <button id="btnCalNextMonth" type="button" aria-label="Next month" class="min-h-[40px] min-w-[40px] sm:min-h-[34px] sm:min-w-[34px] p-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Next Month">
+              <i data-lucide="chevron-right" aria-hidden="true" class="w-4 h-4"></i>
             </button>
           </div>
         </div>
       </div>
 
       <!-- Calendar Grid Table -->
-      <div class="w-full overflow-x-auto">
+      <div class="w-full scroll-x-touch">
         <div class="min-w-[480px]">
           <!-- Weekday Headers -->
-          <div class="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1 text-center text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+          <div class="grid grid-cols-7 gap-1 sm:gap-1.5 mb-1.5 text-center text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
             <div>Sun</div>
             <div>Mon</div>
             <div>Tue</div>
@@ -477,94 +728,126 @@
     </section>
 
     <!-- Trade Log Section -->
-    <section class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl overflow-hidden shadow-sm dark:shadow-xl transition-colors">
+    <section aria-label="Trade log" class="bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 rounded-2xl overflow-hidden shadow-sm dark:shadow-xl transition-colors">
       <!-- Table Header & Controls -->
-      <div class="p-3 sm:p-5 border-b border-slate-200 dark:border-slate-700/80 flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center justify-between sm:justify-start gap-2">
-          <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
-            Trade Log
-            <span id="badgeTradeCount" class="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-mono">0</span>
-          </h2>
-          <!-- Filter Tabs -->
-          <div class="flex bg-slate-100 dark:bg-slate-900/80 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 overflow-x-auto max-w-full">
-            <button id="tabAll" class="px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-md bg-emerald-500 text-slate-950 whitespace-nowrap transition">All</button>
-            <button id="tabOpen" class="px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition">🟢 Open (<span id="openCountBadge">0</span>)</button>
-            <button id="tabProfit" class="px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition">Wins</button>
-            <button id="tabLoss" class="px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-medium rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition">Losses</button>
+      <div class="p-3 sm:p-5 border-b border-slate-200 dark:border-slate-700/80 flex flex-col gap-3 no-print">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <h2 class="text-sm sm:text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+              Trade Log
+              <span id="badgeTradeCount" class="text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200 font-mono">0</span>
+            </h2>
+            <!-- Filter Tabs -->
+            <div role="group" aria-label="Filter trades by status" class="flex bg-slate-100 dark:bg-slate-900/80 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 scroll-x-touch max-w-full">
+              <button id="tabAll" type="button" aria-pressed="true" class="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 text-xs font-medium rounded-md bg-emerald-500 text-slate-950 whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">All</button>
+              <button id="tabOpen" type="button" aria-pressed="false" class="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 text-xs font-medium rounded-md text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Open (<span id="openCountBadge">0</span>)</button>
+              <button id="tabProfit" type="button" aria-pressed="false" class="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 text-xs font-medium rounded-md text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Wins</button>
+              <button id="tabLoss" type="button" aria-pressed="false" class="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 text-xs font-medium rounded-md text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Losses</button>
+            </div>
+
+            <!-- View Mode Switcher: Cards vs Table -->
+            <div role="group" aria-label="Trade log view mode" class="flex bg-slate-100 dark:bg-slate-900/80 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 items-center">
+              <button id="btnViewCards" type="button" aria-pressed="false" aria-label="Card view" class="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 text-xs font-semibold rounded-md transition flex items-center gap-1 text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Card View (Mobile-Optimized)">
+                <i data-lucide="layout-grid" aria-hidden="true" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">Cards</span>
+              </button>
+              <button id="btnViewTable" type="button" aria-pressed="true" aria-label="Table view" class="min-h-[36px] sm:min-h-[30px] px-2.5 py-1 text-xs font-semibold rounded-md transition flex items-center gap-1 bg-emerald-500 text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600" title="Table View (Full Columns)">
+                <i data-lucide="table" aria-hidden="true" class="w-3.5 h-3.5"></i>
+                <span class="hidden sm:inline">Table</span>
+              </button>
+            </div>
           </div>
 
-          <!-- View Mode Switcher: Cards vs Table -->
-          <div class="flex bg-slate-100 dark:bg-slate-900/80 p-0.5 rounded-lg border border-slate-200 dark:border-slate-700 items-center">
-            <button id="btnViewCards" class="px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-md transition flex items-center gap-1 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white" title="Card View (Modern & Mobile-Optimized)">
-              <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
-              <span class="hidden sm:inline">Cards</span>
-            </button>
-            <button id="btnViewTable" class="px-2 sm:px-2.5 py-1 text-[11px] sm:text-xs font-semibold rounded-md transition flex items-center gap-1 bg-emerald-500 text-slate-950" title="Table View (Full Columns)">
-              <i data-lucide="table" class="w-3.5 h-3.5"></i>
-              <span class="hidden sm:inline">Table</span>
+          <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+            <!-- Refresh Live Prices Button + Timestamp -->
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btnRefreshCMP" type="button" aria-label="Fetch live NSE or BSE current market prices" class="min-h-[40px] sm:min-h-[34px] px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 hover:text-emerald-700 dark:hover:text-emerald-400 text-xs font-medium border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 shadow-sm shrink-0 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Fetch latest NSE/BSE live CMP (Shortcut: R)">
+                <i data-lucide="refresh-cw" id="cmpRefreshIcon" aria-hidden="true" class="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400"></i>
+                <span class="hidden sm:inline">Live CMP</span>
+              </button>
+              <span id="cmpLastUpdated" aria-live="polite" class="text-[11px] text-slate-500 dark:text-slate-400 font-mono whitespace-nowrap"></span>
+            </div>
+
+            <!-- Quick Add Button -->
+            <button id="btnQuickAddTrade" type="button" class="min-h-[40px] sm:min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold flex items-center gap-1 shrink-0 transition ml-auto lg:ml-0 lg:order-last focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
+              <i data-lucide="plus" aria-hidden="true" class="w-3.5 h-3.5"></i> Add
             </button>
           </div>
         </div>
 
-        <div class="flex items-center gap-2 w-full md:w-auto">
-          <!-- Refresh Live Prices Button -->
-          <button id="btnRefreshCMP" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 hover:text-emerald-600 dark:hover:text-emerald-400 text-xs font-medium border border-slate-200 dark:border-slate-700 flex items-center gap-1.5 shadow-sm shrink-0 transition" title="Fetch latest NSE live prices">
-            <i data-lucide="refresh-cw" id="cmpRefreshIcon" class="w-3.5 h-3.5 text-emerald-500 dark:text-emerald-400"></i>
-            <span class="hidden sm:inline">Live CMP</span>
-          </button>
-
-          <!-- Search Input -->
-          <div class="relative flex-1 md:w-48">
-            <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"></i>
-            <input type="text" id="searchTradeInput" placeholder="Search stock, tag..." class="w-full bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg pl-8 pr-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500 transition" />
+        <!-- Search & Secondary Filter Row -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1fr_190px_170px] gap-2">
+          <!-- Search Input with Clear Button -->
+          <div class="relative min-w-0">
+            <label for="searchTradeInput" class="sr-only">Search trades by stock, strategy, or tag</label>
+            <i data-lucide="search" aria-hidden="true" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 pointer-events-none"></i>
+            <input type="text" id="searchTradeInput" placeholder="Search stock, strategy, tag... (/)" class="w-full min-h-[40px] sm:min-h-[34px] bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg pl-8 pr-9 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition" />
+            <button id="btnClearSearch" type="button" aria-label="Clear search" class="hidden absolute right-1 top-1/2 -translate-y-1/2 min-h-[32px] min-w-[32px] rounded-md text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 flex items-center justify-center transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+              <i data-lucide="x" aria-hidden="true" class="w-3.5 h-3.5"></i>
+            </button>
           </div>
 
-          <!-- Quick Add Button -->
-          <button id="btnQuickAddTrade" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-semibold flex items-center gap-1 shrink-0 transition">
-            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add
-          </button>
+          <!-- Strategy Filter -->
+          <div class="min-w-0">
+            <label for="filterStrategySelect" class="sr-only">Filter by strategy</label>
+            <select id="filterStrategySelect" class="w-full min-h-[40px] sm:min-h-[34px] bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition">
+              <option value="ALL">All Strategies</option>
+            </select>
+          </div>
+
+          <!-- Partner Filter -->
+          <div class="min-w-0">
+            <label for="filterPartnerSelect" class="sr-only">Filter by partner</label>
+            <select id="filterPartnerSelect" class="w-full min-h-[40px] sm:min-h-[34px] bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 transition">
+              <option value="ALL">All Partners</option>
+              <option value="P1">Partner 1 Only</option>
+              <option value="P2">Partner 2 Only</option>
+              <option value="SHARED">Shared Split</option>
+            </select>
+          </div>
         </div>
       </div>
 
       <!-- Responsive Table Container -->
-      <div id="tableContainer" class="overflow-x-auto">
-        <table class="w-full text-left text-xs min-w-[950px]">
-          <thead class="bg-slate-100 dark:bg-slate-900/90 text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700/80 font-semibold uppercase tracking-wider">
+      <div id="tableContainer" class="scroll-x-touch">
+        <table class="w-full text-left text-xs min-w-[960px]">
+          <thead class="bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-b border-slate-200 dark:border-slate-700/80 font-semibold uppercase tracking-wide text-[11px]">
             <tr>
-              <th class="px-4 py-3 min-w-[140px]">Stock / Dates</th>
-              <th class="px-3 py-3 text-right">Qty</th>
-              <th class="px-3 py-3 text-right">Entry (₹)</th>
-              <th class="px-3 py-3 text-right">Exit (₹)</th>
-              <th class="px-3 py-3 text-right">Invested (₹)</th>
-              <th class="px-3 py-3 text-right">Gross P&L</th>
-              <th class="px-3 py-3 text-right">Tax @20%</th>
-              <th class="px-3 py-3 text-right">Charges (₹)</th>
-              <th class="px-3 py-3 text-right">Net P&L</th>
-              <th class="px-3 py-3 text-center">Split (P1/P2)</th>
-              <th id="thP1ShareHeader" class="px-3 py-3 text-right">Person 1 Share</th>
-              <th id="thP2ShareHeader" class="px-3 py-3 text-right">Person 2 Share</th>
-              <th class="px-3 py-3 text-center">Status</th>
-              <th class="px-4 py-3 text-right">Actions</th>
+              <th scope="col" data-sort="stock" class="sticky-col-left bg-slate-100 dark:bg-slate-900 px-2.5 py-2.5 min-w-[140px]">Stock / Dates</th>
+              <th scope="col" data-sort="qty" class="px-2 py-2.5 text-right whitespace-nowrap">Qty</th>
+              <th scope="col" data-sort="entryPrice" class="px-2 py-2.5 text-right whitespace-nowrap">Entry (₹)</th>
+              <th scope="col" data-sort="exitPrice" class="px-2 py-2.5 text-right whitespace-nowrap">Exit / CMP</th>
+              <th scope="col" data-sort="invested" class="px-2 py-2.5 text-right whitespace-nowrap">Invested</th>
+              <th scope="col" data-sort="grossPnL" class="px-2 py-2.5 text-right whitespace-nowrap">Gross P&amp;L</th>
+              <th scope="col" data-sort="tax" class="px-2 py-2.5 text-right whitespace-nowrap">STCG Tax</th>
+              <th scope="col" data-sort="charges" class="px-2 py-2.5 text-right whitespace-nowrap">Charges</th>
+              <th scope="col" data-sort="netPnL" class="px-2 py-2.5 text-right whitespace-nowrap">Net P&amp;L</th>
+              <th scope="col" data-sort="p1SharePct" class="px-2 py-2.5 text-center whitespace-nowrap">Split</th>
+              <th scope="col" data-sort="p1Share" id="thP1ShareHeader" class="px-2 py-2.5 text-right whitespace-nowrap">Partner 1</th>
+              <th scope="col" data-sort="p2Share" id="thP2ShareHeader" class="px-2 py-2.5 text-right whitespace-nowrap">Partner 2</th>
+              <th scope="col" data-sort="status" class="px-2 py-2.5 text-center whitespace-nowrap">Status</th>
+              <th scope="col" class="sticky-col-right bg-slate-100 dark:bg-slate-900 px-2.5 py-2.5 text-right whitespace-nowrap no-print">Actions</th>
             </tr>
           </thead>
           <tbody id="tradeTableBody" class="divide-y divide-slate-100 dark:divide-slate-700/50">
             <!-- Rendered dynamically -->
           </tbody>
-          <tfoot class="bg-slate-50 dark:bg-slate-900/90 font-bold border-t border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200">
+          <tfoot class="bg-slate-50 dark:bg-slate-900 font-bold border-t border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-[11px]">
             <tr>
-              <td class="px-4 py-3">TOTAL</td>
-              <td id="tfootTotalQty" class="px-3 py-3 text-right mono">-</td>
-              <td class="px-3 py-3 text-right mono">-</td>
-              <td class="px-3 py-3 text-right mono">-</td>
-              <td id="tfootTotalInvested" class="px-3 py-3 text-right mono">-</td>
-              <td id="tfootGrossPnL" class="px-3 py-3 text-right mono text-emerald-600 dark:text-emerald-400">-</td>
-              <td id="tfootTax" class="px-3 py-3 text-right mono text-amber-600 dark:text-amber-400">-</td>
-              <td id="tfootCharges" class="px-3 py-3 text-right mono text-amber-600 dark:text-amber-400">-</td>
-              <td id="tfootNetPnL" class="px-3 py-3 text-right mono text-emerald-600 dark:text-emerald-400">-</td>
-              <td class="px-3 py-3 text-center">-</td>
-              <td id="tfootP1Share" class="px-3 py-3 text-right mono text-blue-600 dark:text-blue-400">-</td>
-              <td id="tfootP2Share" class="px-3 py-3 text-right mono text-purple-600 dark:text-purple-400">-</td>
-              <td colspan="2" class="px-4 py-3"></td>
+              <td class="sticky-col-left bg-slate-50 dark:bg-slate-900 px-2.5 py-2.5 whitespace-nowrap">TOTAL</td>
+              <td id="tfootTotalQty" class="px-2 py-2.5 text-right mono whitespace-nowrap">-</td>
+              <td class="px-2 py-2.5 text-right mono">-</td>
+              <td class="px-2 py-2.5 text-right mono">-</td>
+              <td id="tfootTotalInvested" class="px-2 py-2.5 text-right mono whitespace-nowrap">-</td>
+              <td id="tfootGrossPnL" class="px-2 py-2.5 text-right mono whitespace-nowrap text-emerald-700 dark:text-emerald-400">-</td>
+              <td id="tfootTax" class="px-2 py-2.5 text-right mono whitespace-nowrap text-amber-700 dark:text-amber-400">-</td>
+              <td id="tfootCharges" class="px-2 py-2.5 text-right mono whitespace-nowrap text-amber-700 dark:text-amber-400">-</td>
+              <td id="tfootNetPnL" class="px-2 py-2.5 text-right mono whitespace-nowrap text-emerald-700 dark:text-emerald-400">-</td>
+              <td class="px-2 py-2.5 text-center">-</td>
+              <td id="tfootP1Share" class="px-2 py-2.5 text-right mono whitespace-nowrap text-blue-700 dark:text-blue-400">-</td>
+              <td id="tfootP2Share" class="px-2 py-2.5 text-right mono whitespace-nowrap text-purple-700 dark:text-purple-400">-</td>
+              <td class="px-2 py-2.5"></td>
+              <td class="sticky-col-right bg-slate-50 dark:bg-slate-900 px-2.5 py-2.5 no-print"></td>
             </tr>
           </tfoot>
         </table>
@@ -578,240 +861,278 @@
 
   </main>
 
+  <!-- Non-blocking Toast Notification Container -->
+  <div id="toastContainer" aria-live="polite" aria-atomic="true" class="safe-toast fixed z-[80] flex flex-col gap-2 w-[calc(100vw-2rem)] sm:w-full max-w-sm pointer-events-none"></div>
+
   <!-- ==================== MODALS ==================== -->
 
   <!-- Add / Edit Trade Modal -->
-  <div id="tradeModal" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 hidden">
+  <div id="tradeModal" role="dialog" aria-modal="true" aria-labelledby="tradeModalTitle" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 hidden">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[92vh] transition-colors">
       <div class="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
         <h3 id="tradeModalTitle" class="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2">
-          <i data-lucide="plus-circle" class="w-5 h-5 text-emerald-500 dark:text-emerald-400"></i> Add New Trade
+          <i data-lucide="plus-circle" aria-hidden="true" class="w-5 h-5 text-emerald-700 dark:text-emerald-400"></i> Add New Trade
         </h3>
-        <button id="btnCloseTradeModal" class="text-slate-400 hover:text-slate-600 dark:hover:text-white transition">
-          <i data-lucide="x" class="w-5 h-5"></i>
+        <button id="btnCloseTradeModal" type="button" aria-label="Close trade modal" class="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          <i data-lucide="x" aria-hidden="true" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <form id="tradeForm" class="p-4 sm:p-5 space-y-4 overflow-y-auto">
-        <input type="hidden" id="tradeEditId" value="" />
+      <form id="tradeForm" class="flex flex-col flex-1 min-h-0">
+        <div class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+          <input type="hidden" id="tradeEditId" value="" />
 
-        <!-- Stock Symbol -->
-        <div>
-          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Stock Name / Symbol *</label>
-          <input type="text" id="tradeStock" required placeholder="e.g. RELIANCE, CUPID, CUB" class="w-full uppercase bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
-        </div>
-
-        <!-- Quantity & Entry Price -->
-        <div class="grid grid-cols-2 gap-3">
+          <!-- Stock Symbol -->
           <div>
-            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Quantity *</label>
-            <input type="number" id="tradeQty" required step="1" min="1" placeholder="e.g. 100" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500 mono" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Entry Price (₹) *</label>
-            <input type="number" id="tradeEntryPrice" required step="0.01" min="0.01" placeholder="e.g. 250.50" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500 mono" />
-          </div>
-        </div>
-
-        <!-- ⚖️ Risk & Target Planning (Stop-Loss, Target, R:R, Position Sizer) -->
-        <div class="p-3 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-2.5">
-          <div class="flex items-center justify-between text-xs">
-            <span class="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-amber-500"></i> Risk & Target Setup
-            </span>
-            <span id="modalRRBadge" class="text-[10px] px-2 py-0.5 rounded-full font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-mono">
-              R:R --
-            </span>
+            <label for="tradeStock" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Stock Symbol *</label>
+            <input type="text" id="tradeStock" required placeholder="e.g. RELIANCE, TCS, TATASTEEL.BO" class="w-full min-h-[40px] uppercase bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">NSE by default; append <code class="mono">.BO</code> for BSE tickers.</p>
           </div>
 
+          <!-- Quantity & Entry Price -->
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Stop-Loss (SL ₹)</label>
-              <input type="number" id="tradeStopLoss" step="0.01" min="0" placeholder="e.g. 235.00" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 mono" />
+              <label for="tradeQty" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Quantity *</label>
+              <input type="number" id="tradeQty" required step="1" min="1" placeholder="e.g. 100" class="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 mono" />
             </div>
             <div>
-              <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Target Price (₹)</label>
-              <input type="number" id="tradeTarget" step="0.01" min="0" placeholder="e.g. 290.00" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 mono" />
+              <label for="tradeEntryPrice" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Entry Price (₹) *</label>
+              <input type="number" id="tradeEntryPrice" required step="0.01" min="0.01" placeholder="e.g. 250.50" class="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 mono" />
             </div>
           </div>
 
-          <!-- Position Sizing Helper Button & Dropdown -->
-          <div class="pt-0.5 flex items-center justify-between gap-2 text-[11px]">
-            <span class="text-slate-500 dark:text-slate-400 font-medium">Position Sizer:</span>
-            <div class="flex items-center gap-1">
-              <button type="button" id="btnSizeRisk1" class="px-2 py-0.5 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-semibold transition" title="Size for 1% Capital Risk">
-                1% Risk
-              </button>
-              <button type="button" id="btnSizeRisk2" class="px-2 py-0.5 rounded bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 font-semibold transition" title="Size for 2% Capital Risk">
-                2% Risk
-              </button>
-              <button type="button" id="btnSizeRiskCustom" class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-300 font-semibold transition">
-                Custom ₹
-              </button>
-            </div>
-          </div>
-          <div id="sizerFeedback" class="hidden text-[10px] text-emerald-600 dark:text-emerald-400 font-mono font-medium"></div>
-        </div>
-
-        <!-- Status & Exit Price -->
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Trade Status *</label>
-            <select id="tradeStatusSelect" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500">
-              <option value="OPEN">🟢 OPEN (Holding / Live CMP)</option>
-              <option value="CLOSED">⚪ CLOSED (Completed / Sold)</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Exit Price (₹) <span class="text-slate-400 dark:text-slate-500 text-[11px]">(Optional if Open)</span>
-            </label>
-            <input type="number" id="tradeExitPrice" step="0.01" min="0" placeholder="Auto-fetched if Open" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500 mono" />
-          </div>
-        </div>
-
-        <!-- Entry Date & Exit Date -->
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Entry Date</label>
-            <input type="date" id="tradeEntryDate" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Exit Date</label>
-            <input type="date" id="tradeExitDate" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" />
-          </div>
-        </div>
-
-        <!-- Strategy / Setup Tag -->
-        <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300">Strategy / Setup Tag <span class="text-slate-400 text-[11px]">(Optional)</span></label>
-            <button type="button" id="btnOpenStrategyModal" class="text-xs text-emerald-600 dark:text-emerald-400 hover:text-emerald-500 font-semibold flex items-center gap-1 transition">
-              <i data-lucide="settings" class="w-3 h-3"></i> Add / Delete Strategies
-            </button>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            <select id="tradeStrategyPreset" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500">
-              <option value="">Select Preset...</option>
-            </select>
-            <input type="text" id="tradeStrategy" placeholder="Or custom setup name" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
-          </div>
-        </div>
-
-        <!-- Trading Psychology & Mistake Tag -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              Psychology / Discipline <span class="text-slate-400 text-[11px]">(Optional)</span>
-            </label>
-            <select id="tradeMistakeTag" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500">
-              <option value="">None / Standard</option>
-              <option value="🎯 Followed Rules">🎯 Followed Rules & Plan</option>
-              <option value="⚡ Perfect Execution">⚡ Perfect Setup & Exit</option>
-              <option value="⚠️ FOMO Entry">⚠️ FOMO Entry (Chased)</option>
-              <option value="⚠️ Early Exit">⚠️ Early Exit (Fear)</option>
-              <option value="⚠️ Moved Stop Loss">⚠️ Moved Stop Loss (Hopium)</option>
-              <option value="⚠️ Revenge Trade">⚠️ Revenge Trade</option>
-              <option value="⚠️ Overleveraged">⚠️ Overleveraged (Too big)</option>
-              <option value="⚠️ Late Exit">⚠️ Greed / Late Exit</option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-              TradingView / Chart Link <span class="text-slate-400 text-[11px]">(Optional)</span>
-            </label>
-            <input type="url" id="tradeChartUrl" placeholder="https://www.tradingview.com/x/..." class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500 font-mono" />
-          </div>
-        </div>
-
-        <!-- Partner Split at time of trade -->
-        <div class="bg-slate-50 dark:bg-slate-800/80 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-2">
-          <div class="flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
-            <span>Capital Split at this trade</span>
-            <span class="text-slate-400 text-[11px]">Auto locked to trade</span>
-          </div>
-          <div class="grid grid-cols-2 gap-3 items-center">
+          <!-- Status & Exit Price -->
+          <div class="grid grid-cols-1 sm:grid-cols-[1.25fr_1fr] gap-3 items-end">
             <div>
-              <label class="text-[11px] text-slate-500 dark:text-slate-400 block mb-0.5"><span id="p1LabelModal">P1</span> Share %</label>
-              <div class="relative">
-                <input type="number" id="tradeP1Share" step="1" min="0" max="100" value="100" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white mono focus:outline-none focus:border-emerald-500" />
-                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 text-xs">%</span>
+              <label for="tradeStatusSelect" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1 whitespace-nowrap">Trade Status *</label>
+              <select id="tradeStatusSelect" class="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                <option value="OPEN">OPEN (Holding / Live CMP)</option>
+                <option value="CLOSED">CLOSED (Completed / Sold)</option>
+              </select>
+            </div>
+            <div>
+              <label for="tradeExitPrice" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1 whitespace-nowrap">
+                Exit Price (₹) <span class="text-slate-500 dark:text-slate-400 text-[11px] font-normal">(Opt. if Open)</span>
+              </label>
+              <input type="number" id="tradeExitPrice" step="0.01" min="0" placeholder="Live CMP if Open" class="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 mono" />
+            </div>
+          </div>
+
+          <!-- Entry Date & Exit Date -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="tradeEntryDate" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Entry Date</label>
+              <input type="date" id="tradeEntryDate" class="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+            </div>
+            <div>
+              <label for="tradeExitDate" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Exit Date</label>
+              <input type="date" id="tradeExitDate" class="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+            </div>
+          </div>
+
+          <!-- Live Preview calculation in modal -->
+          <div class="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+            <span class="text-slate-600 dark:text-slate-400 font-medium">Est. Gross P&amp;L:</span>
+            <span id="modalEstPnL" class="font-bold mono text-slate-700 dark:text-slate-300">₹0.00 (0.00%)</span>
+          </div>
+
+          <!-- Collapsible More Details: Risk, Strategy & Split -->
+          <details id="tradeMoreDetails" class="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 overflow-hidden">
+            <summary class="px-3.5 min-h-[42px] py-2.5 cursor-pointer flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100/80 dark:hover:bg-slate-800 transition select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500">
+              <span class="flex items-center gap-2">
+                <i data-lucide="sliders-horizontal" aria-hidden="true" class="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400"></i>
+                More Details: Risk, Strategy &amp; Split
+              </span>
+              <i data-lucide="chevron-down" aria-hidden="true" class="details-chevron w-4 h-4 text-slate-500 transition-transform duration-200"></i>
+            </summary>
+
+            <div class="px-3.5 pb-3.5 pt-2 space-y-4 border-t border-slate-200/80 dark:border-slate-700/60">
+              <!-- Risk & Target Planning (Stop-Loss, Target, R:R, Position Sizer) -->
+              <div class="p-3 bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-2.5">
+                <div class="flex items-center justify-between text-xs">
+                  <span class="font-semibold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                    <i data-lucide="shield-alert" aria-hidden="true" class="w-3.5 h-3.5 text-amber-700 dark:text-amber-400"></i> Risk &amp; Target Setup
+                  </span>
+                  <span id="modalRRBadge" class="text-[11px] px-2 py-0.5 rounded-full font-bold bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300 font-mono">
+                    R:R --
+                  </span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3">
+                  <div>
+                    <label for="tradeStopLoss" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Stop-Loss (SL ₹)</label>
+                    <input type="number" id="tradeStopLoss" step="0.01" min="0" placeholder="e.g. 235.00" class="w-full min-h-[38px] bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 mono" />
+                  </div>
+                  <div>
+                    <label for="tradeTarget" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Target Price (₹)</label>
+                    <input type="number" id="tradeTarget" step="0.01" min="0" placeholder="e.g. 290.00" class="w-full min-h-[38px] bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 mono" />
+                  </div>
+                </div>
+
+                <!-- Position Sizing Helper Buttons -->
+                <div class="pt-1 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span class="text-slate-600 dark:text-slate-400 font-medium">Position Sizer:</span>
+                  <div class="flex items-center flex-wrap gap-1.5">
+                    <button type="button" id="btnSizeRisk1" class="min-h-[34px] px-2.5 py-1 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Size shares for 1% of Active Total Capital risk">
+                      1% Risk
+                    </button>
+                    <button type="button" id="btnSizeRisk2" class="min-h-[34px] px-2.5 py-1 rounded-md bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" title="Size shares for 2% of Active Total Capital risk">
+                      2% Risk
+                    </button>
+                    <button type="button" id="btnSizeRiskCustom" class="min-h-[34px] px-2.5 py-1 rounded-md bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                      Custom ₹
+                    </button>
+                  </div>
+                </div>
+                <div id="sizerFeedback" class="hidden text-[11px] text-emerald-700 dark:text-emerald-400 font-mono font-medium"></div>
+              </div>
+
+              <!-- Strategy / Setup Tag -->
+              <div>
+                <div class="flex items-center justify-between gap-2 mb-1">
+                  <label for="tradeStrategyPreset" class="block text-xs font-medium text-slate-700 dark:text-slate-300">Strategy / Setup Tag <span class="text-slate-500 dark:text-slate-400 text-[11px] font-normal">(Optional)</span></label>
+                  <button type="button" id="btnOpenStrategyModal" class="min-h-[30px] px-1.5 text-xs text-emerald-700 dark:text-emerald-400 hover:text-emerald-600 font-semibold flex items-center gap-1 rounded transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <i data-lucide="settings" aria-hidden="true" class="w-3 h-3"></i> Manage
+                  </button>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <select id="tradeStrategyPreset" aria-label="Strategy preset" class="w-full min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <option value="">Select Preset...</option>
+                  </select>
+                  <label for="tradeStrategy" class="sr-only">Custom strategy name</label>
+                  <input type="text" id="tradeStrategy" placeholder="Or custom setup name" class="w-full min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+                </div>
+              </div>
+
+              <!-- Trading Psychology & Chart URL -->
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="tradeMistakeTag" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Psychology / Discipline
+                  </label>
+                  <select id="tradeMistakeTag" class="w-full min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+                    <option value="">None / Standard</option>
+                    <option value="🎯 Followed Rules">🎯 Followed Rules &amp; Plan</option>
+                    <option value="⚡ Perfect Execution">⚡ Perfect Setup &amp; Exit</option>
+                    <option value="⚠️ FOMO Entry">⚠️ FOMO Entry (Chased)</option>
+                    <option value="⚠️ Early Exit">⚠️ Early Exit (Fear)</option>
+                    <option value="⚠️ Moved Stop Loss">⚠️ Moved Stop Loss</option>
+                    <option value="⚠️ Revenge Trade">⚠️ Revenge Trade</option>
+                    <option value="⚠️ Overleveraged">⚠️ Overleveraged (Too big)</option>
+                    <option value="⚠️ Late Exit">⚠️ Late Exit</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="tradeChartUrl" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Chart Link (https://)
+                  </label>
+                  <input type="url" id="tradeChartUrl" placeholder="https://www.tradingview.com/x/..." class="w-full min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 font-mono" />
+                </div>
+              </div>
+
+              <!-- Partner Split at time of trade -->
+              <div class="bg-white dark:bg-slate-900/60 p-3.5 rounded-xl border border-slate-200 dark:border-slate-700/80 space-y-2">
+                <div class="flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300">
+                  <span>Capital Split for this Trade</span>
+                  <span class="text-slate-500 dark:text-slate-400 text-[11px] font-normal">Locked when saved</span>
+                </div>
+                <div class="grid grid-cols-2 gap-3 items-center">
+                  <div>
+                    <label for="tradeP1Share" class="text-[11px] text-slate-600 dark:text-slate-400 block mb-0.5"><span id="p1LabelModal">P1</span> Share %</label>
+                    <div class="relative">
+                      <input type="number" id="tradeP1Share" step="1" min="0" max="100" value="100" class="w-full min-h-[38px] bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 pr-7 py-1.5 text-xs text-slate-900 dark:text-white mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+                      <span aria-hidden="true" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 text-xs">%</span>
+                    </div>
+                  </div>
+                  <div>
+                    <label for="tradeP2Share" class="text-[11px] text-slate-600 dark:text-slate-400 block mb-0.5"><span id="p2LabelModal">P2</span> Share %</label>
+                    <div class="relative">
+                      <input type="number" id="tradeP2Share" readonly value="0" class="w-full min-h-[38px] bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 pr-7 py-1.5 text-xs text-slate-600 dark:text-slate-400 mono focus-visible:outline-none cursor-not-allowed" />
+                      <span aria-hidden="true" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400 text-xs">%</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-            <div>
-              <label class="text-[11px] text-slate-500 dark:text-slate-400 block mb-0.5"><span id="p2LabelModal">P2</span> Share %</label>
-              <div class="relative">
-                <input type="number" id="tradeP2Share" readonly value="0" class="w-full bg-slate-100 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-1.5 text-xs text-slate-400 mono focus:outline-none cursor-not-allowed" />
-                <span class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500 text-xs">%</span>
-              </div>
-            </div>
-          </div>
+          </details>
         </div>
 
-        <!-- Live Preview calculation in modal -->
-        <div class="p-3 bg-slate-50 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
-          <span class="text-slate-500 dark:text-slate-400">Est. P&L:</span>
-          <span id="modalEstPnL" class="font-bold mono text-slate-700 dark:text-slate-300">₹0.00 (0.00%)</span>
-        </div>
-
-        <!-- Modal Footer Actions -->
-        <div class="pt-2 flex items-center justify-end gap-2">
-          <button type="button" id="btnCancelTradeModal" class="px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium transition">Cancel</button>
-          <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5">
-            <i data-lucide="check" class="w-4 h-4"></i> Save Trade
+        <!-- Sticky Modal Footer Actions -->
+        <div class="sticky bottom-0 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 px-4 sm:px-5 py-3 flex items-center justify-end gap-2 shrink-0">
+          <button type="button" id="btnCancelTradeModal" class="min-h-[40px] px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Cancel</button>
+          <button type="submit" class="min-h-[40px] px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
+            <i data-lucide="check" aria-hidden="true" class="w-4 h-4"></i> Save Trade
           </button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- Manage Capital Modal -->
-  <div id="capitalModal" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 hidden">
+  <!-- Manage Capital & Tax Settings Modal -->
+  <div id="capitalModal" role="dialog" aria-modal="true" aria-labelledby="capitalModalTitle" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 hidden">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[92vh] transition-colors">
       <div class="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
-        <h3 class="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2">
-          <i data-lucide="wallet" class="w-5 h-5 text-emerald-500 dark:text-emerald-400"></i> Partner Capital & Settings
+        <h3 id="capitalModalTitle" class="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2">
+          <i data-lucide="wallet" aria-hidden="true" class="w-5 h-5 text-emerald-700 dark:text-emerald-400"></i> Partner Capital &amp; Tax Settings
         </h3>
-        <button id="btnCloseCapitalModal" class="text-slate-400 hover:text-slate-600 dark:hover:text-white transition">
-          <i data-lucide="x" class="w-5 h-5"></i>
+        <button id="btnCloseCapitalModal" type="button" aria-label="Close capital settings modal" class="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          <i data-lucide="x" aria-hidden="true" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <form id="capitalForm" class="p-4 sm:p-5 space-y-4 overflow-y-auto">
-        <!-- Partner 1 Settings -->
-        <div class="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
-          <div class="text-xs font-bold text-blue-600 dark:text-blue-400 uppercase tracking-wide">Partner 1 Profile</div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Name</label>
-              <input type="text" id="capP1Name" value="Karthi" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" />
+      <form id="capitalForm" class="flex flex-col flex-1 min-h-0">
+        <div class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+          <!-- Partner 1 Settings -->
+          <div class="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+            <div class="text-xs font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wide">Partner 1 Profile</div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="capP1Name" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Name</label>
+                <input type="text" id="capP1Name" value="Partner 1" class="w-full min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="capP1Initial" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Initial Capital (₹)</label>
+                <input type="number" id="capP1Initial" step="100" min="0" value="100000" class="w-full min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+              </div>
             </div>
-            <div>
-              <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Initial Capital (₹)</label>
-              <input type="number" id="capP1Initial" step="100" min="0" value="100000" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white mono focus:outline-none focus:border-emerald-500" />
+          </div>
+
+          <!-- Partner 2 Settings -->
+          <div class="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+            <div class="text-xs font-bold text-purple-700 dark:text-purple-400 uppercase tracking-wide">Partner 2 Profile</div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="capP2Name" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Name</label>
+                <input type="text" id="capP2Name" value="Partner 2" class="w-full min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+              </div>
+              <div>
+                <label for="capP2Initial" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Initial Capital (₹)</label>
+                <input type="number" id="capP2Initial" step="100" min="0" value="0" class="w-full min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+              </div>
             </div>
+          </div>
+
+          <!-- Tax Settings -->
+          <div class="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
+            <div class="text-xs font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wide">Tax Settings (STCG)</div>
+            <div>
+              <label for="capTaxRate" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">STCG Tax Rate (%)</label>
+              <input type="number" id="capTaxRate" min="0" max="100" step="0.1" value="20" class="w-full min-h-[38px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+            </div>
+            <label for="capFyNetStcg" class="flex items-start gap-2.5 cursor-pointer text-xs text-slate-700 dark:text-slate-300">
+              <input type="checkbox" id="capFyNetStcg" class="mt-0.5 w-4 h-4 rounded border-slate-300 dark:border-slate-600 text-emerald-500 focus:ring-emerald-500" />
+              <span class="leading-snug">
+                Offset losses before calculating STCG tax (FY Net)
+                <span class="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">When unchecked, STCG is estimated per winning trade independently.</span>
+              </span>
+            </label>
           </div>
         </div>
 
-        <!-- Partner 2 Settings -->
-        <div class="bg-slate-50 dark:bg-slate-800/60 p-4 rounded-xl border border-slate-200 dark:border-slate-700 space-y-3">
-          <div class="text-xs font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wide">Partner 2 Profile</div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Name</label>
-              <input type="text" id="capP2Name" value="Person 2" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" />
-            </div>
-            <div>
-              <label class="block text-[11px] text-slate-500 dark:text-slate-400 mb-1">Initial Capital (₹)</label>
-              <input type="number" id="capP2Initial" step="100" min="0" value="0" class="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white mono focus:outline-none focus:border-emerald-500" />
-            </div>
-          </div>
-        </div>
-
-        <div class="pt-2 flex items-center justify-end gap-2">
-          <button type="button" id="btnCancelCapitalModal" class="px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 text-xs font-medium transition">Cancel</button>
-          <button type="submit" class="px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5">
-            <i data-lucide="check" class="w-4 h-4"></i> Save Capital Setup
+        <div class="sticky bottom-0 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 px-4 sm:px-5 py-3 flex items-center justify-end gap-2 shrink-0">
+          <button type="button" id="btnCancelCapitalModal" class="min-h-[40px] px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">Cancel</button>
+          <button type="submit" class="min-h-[40px] px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
+            <i data-lucide="check" aria-hidden="true" class="w-4 h-4"></i> Save Settings
           </button>
         </div>
       </form>
@@ -819,222 +1140,289 @@
   </div>
 
   <!-- Manage Strategies Modal -->
-  <div id="strategyModal" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-[60] flex items-center justify-center p-3 sm:p-4 hidden">
+  <div id="strategyModal" role="dialog" aria-modal="true" aria-labelledby="strategyModalTitle" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-[60] flex items-center justify-center p-3 sm:p-4 hidden">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden flex flex-col max-h-[90vh] transition-colors">
       <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
-        <h3 class="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
-          <i data-lucide="tag" class="w-4 h-4 text-emerald-500"></i> Manage Strategies
+        <h3 id="strategyModalTitle" class="font-bold text-slate-900 dark:text-white text-sm flex items-center gap-2">
+          <i data-lucide="tag" aria-hidden="true" class="w-4 h-4 text-emerald-700 dark:text-emerald-400"></i> Manage Strategies
         </h3>
-        <button type="button" id="btnCloseStrategyModal" class="text-slate-400 hover:text-slate-600 dark:hover:text-white transition">
-          <i data-lucide="x" class="w-4 h-4"></i>
+        <button type="button" id="btnCloseStrategyModal" aria-label="Close strategies modal" class="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          <i data-lucide="x" aria-hidden="true" class="w-4 h-4"></i>
         </button>
       </div>
 
-      <div class="p-4 space-y-3 overflow-y-auto">
+      <div class="p-4 space-y-3 overflow-y-auto flex-1">
         <!-- Add New Strategy Input -->
         <div class="flex gap-2">
-          <input type="text" id="newStrategyInput" placeholder="New strategy name (e.g. VCP)" class="flex-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-emerald-500" />
-          <button type="button" id="btnAddStrategy" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition flex items-center gap-1 shadow-sm">
-            <i data-lucide="plus" class="w-3.5 h-3.5"></i> Add
+          <label for="newStrategyInput" class="sr-only">New strategy name</label>
+          <input type="text" id="newStrategyInput" placeholder="e.g. Breakout, Base, Pullback" class="flex-1 min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-xs text-slate-900 dark:text-white placeholder-slate-500 dark:placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+          <button type="button" id="btnAddStrategy" class="min-h-[40px] px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition flex items-center gap-1 shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
+            <i data-lucide="plus" aria-hidden="true" class="w-3.5 h-3.5"></i> Add
           </button>
         </div>
 
         <!-- Strategy List -->
         <div>
-          <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1.5 flex items-center justify-between">
+          <div class="text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1.5 flex items-center justify-between">
             <span>Your Strategies (<span id="strategyCount">0</span>)</span>
-            <span class="text-[10px] text-slate-400">Click 🗑️ to delete</span>
+            <span class="text-[11px] text-slate-500 dark:text-slate-400">Delete icon removes preset</span>
           </div>
-          <div id="strategyListContainer" class="space-y-1 max-h-52 overflow-y-auto pr-1">
+          <div id="strategyListContainer" class="space-y-1.5 max-h-52 overflow-y-auto pr-1">
             <!-- Rendered dynamically -->
           </div>
         </div>
       </div>
 
-      <div class="p-3 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-        <button type="button" id="btnDoneStrategyModal" class="px-4 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 text-xs font-semibold transition">
+      <div class="p-3 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0">
+        <button type="button" id="btnDoneStrategyModal" class="min-h-[38px] px-4 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
           Done
         </button>
       </div>
     </div>
   </div>
 
-  <!-- Cloud Realtime Sync Modal (Phone & Laptop Automatic Sync) -->
-  <div id="cloudSyncModal" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-[60] flex items-center justify-center p-3 sm:p-4 hidden">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[92vh] animate-in fade-in zoom-in-95 duration-150">
-      
+  <!-- Cloud Realtime Sync Modal -->
+  <div id="cloudSyncModal" role="dialog" aria-modal="true" aria-labelledby="cloudSyncModalTitle" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-[60] flex items-center justify-center p-3 sm:p-4 hidden">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+
       <!-- Modal Header -->
       <div class="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center shrink-0">
-            <i data-lucide="cloud" class="w-5 h-5"></i>
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+            <i data-lucide="cloud" aria-hidden="true" class="w-5 h-5"></i>
           </div>
-          <div>
-            <h3 class="font-bold text-slate-900 dark:text-white text-sm sm:text-base flex items-center gap-2">
-              Cross-Device Cloud Sync
-              <span id="cloudModalStatusBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400 font-mono">Offline</span>
+          <div class="min-w-0">
+            <h3 id="cloudSyncModalTitle" class="font-bold text-slate-900 dark:text-white text-sm sm:text-base flex items-center flex-wrap gap-2">
+              <span>Cross-Device Cloud Sync</span>
+              <span id="cloudModalStatusBadge" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-mono">Offline</span>
             </h3>
-            <p class="text-xs text-slate-500 dark:text-slate-400">Automatic real-time sync between your Phone & Laptop</p>
+            <p class="text-xs text-slate-600 dark:text-slate-400">Real-time sync via your own Firebase Realtime Database</p>
           </div>
         </div>
-        <button type="button" id="btnCloseCloudSyncModal" class="text-slate-400 hover:text-slate-600 dark:hover:text-white transition p-1">
-          <i data-lucide="x" class="w-5 h-5"></i>
+        <button type="button" id="btnCloseCloudSyncModal" aria-label="Close cloud sync modal" class="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          <i data-lucide="x" aria-hidden="true" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <!-- Modal Body -->
-      <div class="p-4 sm:p-5 space-y-4 overflow-y-auto text-xs text-slate-700 dark:text-slate-300">
-        
-        <!-- Live Status Bar -->
-        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between">
-          <div class="flex items-center gap-2.5">
-            <span id="cloudLiveDot" class="w-2.5 h-2.5 rounded-full bg-slate-400"></span>
-            <div>
-              <div id="cloudLiveTitle" class="font-semibold text-slate-900 dark:text-white text-xs">Device Offline / Local Only</div>
-              <div id="cloudLiveSubtitle" class="text-[11px] text-slate-500 dark:text-slate-400">Connect Firebase Database to auto-sync with your laptop</div>
-            </div>
-          </div>
-          <button type="button" id="btnPushToCloudNow" class="hidden px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-600 dark:text-emerald-400 font-semibold text-[11px] border border-emerald-500/30 transition">
-            Sync Now ↻
-          </button>
-        </div>
+      <form id="cloudSyncForm" class="flex flex-col flex-1 min-h-0">
+        <!-- Modal Body -->
+        <div class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1 text-xs text-slate-700 dark:text-slate-300">
 
-        <!-- Instructions & Form -->
-        <div class="space-y-3">
-          <div class="p-3 rounded-xl bg-emerald-500/5 border border-emerald-500/20 text-[11px] text-slate-600 dark:text-slate-300 space-y-1">
-            <div class="font-semibold text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5">
-              <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-              <span>One-Time Setup: Phone & Laptop</span>
+          <!-- Live Status Bar -->
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span id="cloudLiveDot" aria-hidden="true" class="w-2.5 h-2.5 rounded-full bg-slate-400 shrink-0"></span>
+              <div class="min-w-0">
+                <div id="cloudLiveTitle" class="font-semibold text-slate-900 dark:text-white text-xs">Local Only (Offline)</div>
+                <div id="cloudLiveSubtitle" class="text-[11px] text-slate-600 dark:text-slate-400">Connect a Firebase Realtime Database URL to sync devices</div>
+              </div>
             </div>
-            <p>
-              Paste your Google Firebase Realtime Database URL below. You can use the <strong>exact same Firebase Project</strong> you used for Finly (it will save under a separate <code>/swinglytics</code> path with zero conflict)!
+            <button type="button" id="btnPushToCloudNow" class="hidden min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-400 font-semibold text-xs border border-emerald-500/30 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+              Sync Now
+            </button>
+          </div>
+
+          <!-- Database URL Input -->
+          <div>
+            <label for="cloudFirebaseDbUrl" class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+              Firebase Realtime Database URL *
+            </label>
+            <input type="url" id="cloudFirebaseDbUrl" required placeholder="https://your-project-id-default-rtdb.firebaseio.com" class="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white font-mono placeholder-slate-500 dark:placeholder-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+              Accepts <code class="mono">https://*.firebaseio.com</code> or <code class="mono">https://*.firebasedatabase.app</code>. Data is stored under <code class="mono">/swinglytics/shared_state</code>.
             </p>
           </div>
 
-          <div>
-            <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Firebase Realtime Database URL *
-            </label>
-            <input type="text" id="cloudFirebaseDbUrl" placeholder="https://your-project-id-default-rtdb.firebaseio.com" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white font-mono placeholder-slate-400 focus:outline-none focus:border-emerald-500" />
-            <p class="text-[10px] text-slate-400 mt-1">E.g.: <code>https://my-app-db.firebaseio.com</code></p>
+          <!-- Security Rules Warning -->
+          <div class="p-3 rounded-xl bg-amber-50 dark:bg-amber-500/10 border border-amber-300 dark:border-amber-500/30 text-[11px] text-amber-900 dark:text-amber-200 space-y-1">
+            <div class="font-semibold flex items-center gap-1.5">
+              <i data-lucide="shield-alert" aria-hidden="true" class="w-3.5 h-3.5 text-amber-700 dark:text-amber-400 shrink-0"></i>
+              <span>Security Notice</span>
+            </div>
+            <p class="leading-relaxed">
+              Swinglytics connects directly from your browser without a built-in login or client-side password. Avoid using completely open public rules (<code class="mono">".read": true, ".write": true</code>) on sensitive data — configure Firebase Security Rules and keep your Database URL private.
+            </p>
           </div>
 
-          <div>
-            <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-              Sync Password / Security Token (Optional)
-            </label>
-            <input type="password" id="cloudFirebaseToken" placeholder="Leave blank or enter your auth secret" class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl px-3 py-2 text-xs text-slate-900 dark:text-white font-mono placeholder-slate-400 focus:outline-none focus:border-emerald-500" />
-            <p class="text-[10px] text-slate-400 mt-1">Both your phone and laptop must have the same Database URL entered.</p>
+          <!-- Collapsible 3-step Firebase Setup Guide -->
+          <details class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 overflow-hidden">
+            <summary class="px-3.5 min-h-[40px] py-2 cursor-pointer flex items-center justify-between text-xs font-semibold text-slate-800 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-500">
+              <span class="flex items-center gap-1.5">
+                <i data-lucide="book-open" aria-hidden="true" class="w-3.5 h-3.5 text-emerald-700 dark:text-emerald-400"></i>
+                3-Step Firebase Setup Guide
+              </span>
+              <i data-lucide="chevron-down" aria-hidden="true" class="details-chevron w-4 h-4 text-slate-500 transition-transform duration-200"></i>
+            </summary>
+            <ol class="px-4 pb-3.5 pt-2 border-t border-slate-200 dark:border-slate-700/60 list-decimal list-inside space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+              <li>Create a project in the Firebase Console and enable <strong>Realtime Database</strong>.</li>
+              <li>Set restrictive <strong>Rules</strong> scoped to <code class="mono">swinglytics/shared_state</code> (avoid long-lived open test mode).</li>
+              <li>Copy your database HTTPS URL and paste it on each device you want to sync.</li>
+            </ol>
+          </details>
+        </div>
+
+        <!-- Modal Footer -->
+        <div class="sticky bottom-0 p-3 sm:p-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2 shrink-0">
+          <button type="button" id="btnDisconnectCloud" class="min-h-[40px] px-3 py-1.5 rounded-lg text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 font-semibold text-xs transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500">
+            Disconnect Sync
+          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" id="btnCancelCloudSync" class="min-h-[40px] px-3.5 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+              Close
+            </button>
+            <button type="submit" id="btnSaveCloudSync" class="min-h-[40px] px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5 shadow-sm active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
+              <i data-lucide="check" aria-hidden="true" class="w-3.5 h-3.5"></i> Save &amp; Connect
+            </button>
           </div>
         </div>
-
-      </div>
-
-      <!-- Modal Footer -->
-      <div class="p-3 sm:p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
-        <button type="button" id="btnDisconnectCloud" class="px-3 py-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 font-semibold text-xs transition">
-          Disconnect Sync
-        </button>
-        <div class="flex items-center gap-2">
-          <button type="button" id="btnCancelCloudSync" class="px-3.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 text-xs font-semibold transition">
-            Close
-          </button>
-          <button type="button" id="btnSaveCloudSync" class="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5 shadow-sm active:scale-95">
-            <i data-lucide="check" class="w-3.5 h-3.5"></i> Save & Connect
-          </button>
-        </div>
-      </div>
-
+      </form>
     </div>
   </div>
 
   <!-- Quick Close / Square Off Modal -->
-  <div id="quickCloseModal" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-[65] flex items-center justify-center p-3 sm:p-4 hidden">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col transition-colors">
+  <div id="quickCloseModal" role="dialog" aria-modal="true" aria-labelledby="quickCloseModalTitle" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-[65] flex items-center justify-center p-3 sm:p-4 hidden">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-md max-h-[92vh] shadow-2xl overflow-hidden flex flex-col transition-colors">
       <div class="p-4 sm:p-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
-        <h3 class="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2">
-          <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-500"></i> Square Off Position
+        <h3 id="quickCloseModalTitle" class="font-bold text-slate-900 dark:text-white text-base flex items-center gap-2">
+          <i data-lucide="check-circle-2" aria-hidden="true" class="w-5 h-5 text-emerald-700 dark:text-emerald-400"></i> Square Off Position
         </h3>
-        <button type="button" id="btnCloseQuickCloseModal" class="text-slate-400 hover:text-slate-600 dark:hover:text-white transition">
-          <i data-lucide="x" class="w-5 h-5"></i>
+        <button type="button" id="btnCloseQuickCloseModal" aria-label="Close square off modal" class="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          <i data-lucide="x" aria-hidden="true" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <div class="p-4 sm:p-5 space-y-4">
-        <!-- Stock Details Header -->
-        <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between">
-          <div>
-            <div id="qcStockSymbol" class="text-base font-bold text-slate-900 dark:text-white tracking-wide">STOCK</div>
-            <div id="qcInvestedDetails" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">100 shares @ ₹0.00 (₹0.00)</div>
+      <form id="quickCloseForm" class="flex flex-col flex-1 min-h-0">
+        <div class="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
+          <!-- Stock Details Header -->
+          <div class="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div id="qcStockSymbol" class="text-base font-bold text-slate-900 dark:text-white tracking-wide truncate">STOCK</div>
+              <div id="qcInvestedDetails" class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">0 shares @ ₹0.00 (₹0.00)</div>
+            </div>
+            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/30 shrink-0">
+              Open
+            </span>
           </div>
-          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-500 border border-amber-500/30">
-            Open Position
-          </span>
+
+          <input type="hidden" id="qcTradeId" value="" />
+
+          <!-- Exit Price & Date -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label for="qcExitPrice" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Exit Price (₹) *</label>
+              <input type="number" id="qcExitPrice" step="0.01" min="0.01" required class="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+            </div>
+            <div>
+              <label for="qcExitDate" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Exit Date *</label>
+              <input type="date" id="qcExitDate" required class="w-full min-h-[40px] bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500" />
+            </div>
+          </div>
+
+          <!-- Live Estimate Breakdown -->
+          <div class="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-1.5 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-600 dark:text-slate-400">Estimated Gross P&amp;L:</span>
+              <span id="qcGrossPnL" class="font-bold mono text-emerald-700 dark:text-emerald-400">₹0.00 (+0.00%)</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="text-slate-600 dark:text-slate-400">STCG Tax &amp; Zerodha Charges:</span>
+              <span id="qcChargesTax" class="font-mono font-semibold text-amber-700 dark:text-amber-400">₹0.00</span>
+            </div>
+            <div class="border-t border-emerald-500/20 pt-1.5 flex items-center justify-between gap-2 font-bold">
+              <span class="text-slate-800 dark:text-slate-200">Net Realized P&amp;L:</span>
+              <span id="qcNetPnL" class="font-bold mono text-emerald-700 dark:text-emerald-400">₹0.00</span>
+            </div>
+          </div>
         </div>
 
-        <input type="hidden" id="qcTradeId" value="" />
-
-        <!-- Exit Price & Date -->
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Exit / Sold Price (₹) *</label>
-            <input type="number" id="qcExitPrice" step="0.01" min="0.01" required class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-white mono focus:outline-none focus:border-emerald-500" />
-          </div>
-          <div>
-            <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Exit Date *</label>
-            <input type="date" id="qcExitDate" required class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500" />
-          </div>
+        <div class="sticky bottom-0 p-3 sm:p-4 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2 shrink-0">
+          <button type="button" id="btnCancelQuickClose" class="min-h-[40px] px-4 py-2 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+            Cancel
+          </button>
+          <button type="submit" id="btnConfirmQuickClose" class="min-h-[40px] px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5 shadow-md shadow-emerald-500/20 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600">
+            <i data-lucide="check" aria-hidden="true" class="w-4 h-4"></i> Confirm Square Off
+          </button>
         </div>
+      </form>
+    </div>
+  </div>
 
-        <!-- Live Estimate Breakdown -->
-        <div class="p-3.5 rounded-xl bg-emerald-500/5 border border-emerald-500/20 space-y-1.5 text-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-slate-500 dark:text-slate-400">Estimated Gross P&L:</span>
-            <span id="qcGrossPnL" class="font-bold mono text-emerald-600 dark:text-emerald-400">₹0.00 (+0.00%)</span>
-          </div>
-          <div class="flex items-center justify-between text-[11px]">
-            <span class="text-slate-500 dark:text-slate-400">Taxes & Zerodha Charges:</span>
-            <span id="qcChargesTax" class="font-mono text-amber-600 dark:text-amber-400">₹0.00</span>
-          </div>
-          <div class="border-t border-emerald-500/20 pt-1.5 flex items-center justify-between font-bold">
-            <span class="text-slate-800 dark:text-slate-200">Net Realized P&L:</span>
-            <span id="qcNetPnL" class="font-bold mono text-emerald-600 dark:text-emerald-400">₹0.00</span>
-          </div>
+  <!-- Day Trades Popup Modal (for Trading Calendar) -->
+  <div id="dayTradesModal" role="dialog" aria-modal="true" aria-labelledby="dayTradesModalTitle" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-[65] flex items-center justify-center p-3 sm:p-4 hidden">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[85vh] transition-colors">
+      <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0 gap-2">
+        <div class="min-w-0">
+          <h3 id="dayTradesModalTitle" class="font-bold text-slate-900 dark:text-white text-sm sm:text-base flex items-center gap-2">
+            <i data-lucide="calendar" aria-hidden="true" class="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0"></i>
+            <span class="truncate">Day Trades Summary</span>
+          </h3>
+          <p id="dayTradesModalSubtitle" class="text-xs text-slate-600 dark:text-slate-400 mt-0.5">Closed trades on this date</p>
         </div>
+        <button type="button" id="btnCloseDayTradesModal" aria-label="Close day trades modal" class="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          <i data-lucide="x" aria-hidden="true" class="w-5 h-5"></i>
+        </button>
       </div>
 
-      <div class="p-3 sm:p-4 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-2">
-        <button type="button" id="btnCancelQuickClose" class="px-4 py-2 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-700 dark:text-slate-200 text-xs font-semibold transition">
-          Cancel
-        </button>
-        <button type="button" id="btnConfirmQuickClose" class="px-5 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold transition flex items-center gap-1.5 shadow-md shadow-emerald-500/20 active:scale-95">
-          <i data-lucide="check" class="w-4 h-4"></i> Confirm Square Off
+      <div id="dayTradesListContainer" class="p-4 space-y-2.5 overflow-y-auto flex-1">
+        <!-- Rendered dynamically -->
+      </div>
+
+      <div class="p-3 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0">
+        <button type="button" id="btnDoneDayTradesModal" class="min-h-[38px] px-4 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          Close
         </button>
       </div>
     </div>
   </div>
 
-  <!-- Day Trades Popup Modal (for Trading Calendar) -->
-  <div id="dayTradesModal" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-[65] flex items-center justify-center p-3 sm:p-4 hidden">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[85vh] transition-colors">
+  <!-- Help & Keyboard Shortcuts Modal -->
+  <div id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpModalTitle" class="fixed inset-0 bg-black/60 dark:bg-black/75 backdrop-blur-sm z-[65] flex items-center justify-center p-3 sm:p-4 hidden">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden flex flex-col max-h-[85vh] transition-colors">
       <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between shrink-0">
-        <div>
-          <h3 id="dayTradesModalTitle" class="font-bold text-slate-900 dark:text-white text-sm sm:text-base flex items-center gap-2">
-            <i data-lucide="calendar" class="w-4 h-4 text-emerald-500"></i> Day Trades Summary
-          </h3>
-          <p id="dayTradesModalSubtitle" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Closed Trades on this date</p>
-        </div>
-        <button type="button" id="btnCloseDayTradesModal" class="text-slate-400 hover:text-slate-600 dark:hover:text-white transition">
-          <i data-lucide="x" class="w-5 h-5"></i>
+        <h3 id="helpModalTitle" class="font-bold text-slate-900 dark:text-white text-sm sm:text-base flex items-center gap-2">
+          <i data-lucide="help-circle" aria-hidden="true" class="w-4 h-4 text-emerald-700 dark:text-emerald-400"></i> Quick Guide &amp; Shortcuts
+        </h3>
+        <button type="button" id="btnCloseHelpModal" aria-label="Close guide modal" class="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
+          <i data-lucide="x" aria-hidden="true" class="w-5 h-5"></i>
         </button>
       </div>
 
-      <div id="dayTradesListContainer" class="p-4 space-y-2.5 overflow-y-auto">
-        <!-- Rendered dynamically -->
+      <div class="p-4 space-y-3 overflow-y-auto flex-1 text-xs text-slate-700 dark:text-slate-300">
+        <div class="space-y-1.5">
+          <div class="font-semibold text-slate-900 dark:text-white">Key Terms</div>
+          <ul class="space-y-1 list-disc list-inside text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+            <li><strong class="text-slate-800 dark:text-slate-200">Live CMP:</strong> Current Market Price via Yahoo Finance (<code class="mono">.NS</code> default for NSE; append <code class="mono">.BO</code> for BSE).</li>
+            <li><strong class="text-slate-800 dark:text-slate-200">STCG Tax:</strong> Short-Term Capital Gains rate set in Capital &amp; Tax Settings (default 20%).</li>
+            <li><strong class="text-slate-800 dark:text-slate-200">R:R:</strong> Reward-to-Risk ratio calculated from Entry, Stop-Loss, and Target prices.</li>
+            <li><strong class="text-slate-800 dark:text-slate-200">Partner Split:</strong> Locks each partner's share percentage at the time a trade is saved.</li>
+          </ul>
+        </div>
+
+        <div class="space-y-1.5 pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div class="font-semibold text-slate-900 dark:text-white">Keyboard Shortcuts</div>
+          <div class="grid grid-cols-2 gap-2 text-[11px]">
+            <div class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
+              <span>New Trade</span>
+              <kbd class="mono font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600">N</kbd>
+            </div>
+            <div class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
+              <span>Search Log</span>
+              <kbd class="mono font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600">/</kbd>
+            </div>
+            <div class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
+              <span>Refresh CMP</span>
+              <kbd class="mono font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600">R</kbd>
+            </div>
+            <div class="flex items-center justify-between bg-slate-50 dark:bg-slate-800/60 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700">
+              <span>Close Modal</span>
+              <kbd class="mono font-bold px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600">Esc</kbd>
+            </div>
+          </div>
+        </div>
       </div>
 
-      <div class="p-3 bg-slate-50 dark:bg-slate-800/50 border-t border-slate-100 dark:border-slate-800 flex justify-end">
-        <button type="button" id="btnDoneDayTradesModal" class="px-4 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-200 text-xs font-semibold transition">
+      <div class="p-3 bg-slate-50 dark:bg-slate-800/60 border-t border-slate-100 dark:border-slate-800 flex justify-end shrink-0">
+        <button type="button" id="btnDoneHelpModal" class="min-h-[38px] px-4 py-1.5 rounded-lg bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-slate-100 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500">
           Close
         </button>
       </div>
@@ -1042,6 +1430,6 @@
   </div>
 
   <!-- App JavaScript Logic -->
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>
