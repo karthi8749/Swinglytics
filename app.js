@@ -3129,21 +3129,11 @@ function processZerodhaTradebookRows(rows, sourceLabel = "Tradebook") {
       ? testHeaders.findIndex(h => h === "quantity" || h === "qty")
       : testHeaders.findIndex(h => h.includes("quantity") || h.includes("qty"));
     const pExact = testHeaders.findIndex(h => h === "price" || h === "tradeprice" || h === "averageprice" || h === "rate");
-    const p = pExact !== -1 ? pExact : testHeaders.findIndex(h => h.includes("price") || h.includes("rate"));
+    const p = pExact !== -1 ? pExact : testHeaders.findIndex(h => (h.includes("price") || h.includes("rate")) && !h.includes("closing"));
     const bv = testHeaders.findIndex(h => h === "buyvalue");
     const sv = testHeaders.findIndex(h => h === "sellvalue");
 
-    if (s !== -1 && q !== -1 && p !== -1) {
-      headerLineIdx = r;
-      colSymbol = s;
-      colQty = q;
-      colPrice = p;
-      const dExact = testHeaders.findIndex(h => h === "orderexecutiontime" || h === "tradedate" || h === "date");
-      colDate = dExact !== -1 ? dExact : testHeaders.findIndex(h => h.includes("date") || h.includes("executiontime"));
-      const tExact = testHeaders.findIndex(h => h === "tradetype" || h === "transactiontype" || h === "type");
-      colType = tExact !== -1 ? tExact : testHeaders.findIndex(h => h.includes("tradetype") || h.includes("buysell"));
-      break;
-    } else if (s !== -1 && q !== -1 && bv !== -1 && sv !== -1) {
+    if (s !== -1 && q !== -1 && bv !== -1 && sv !== -1) {
       isPnlStatement = true;
       headerLineIdx = r;
       colSymbol = s;
@@ -3152,6 +3142,16 @@ function processZerodhaTradebookRows(rows, sourceLabel = "Tradebook") {
       colSellVal = sv;
       colOpenQty = testHeaders.findIndex(h => h === "openquantity");
       colOpenVal = testHeaders.findIndex(h => h === "openvalue");
+      break;
+    } else if (s !== -1 && q !== -1 && p !== -1) {
+      headerLineIdx = r;
+      colSymbol = s;
+      colQty = q;
+      colPrice = p;
+      const dExact = testHeaders.findIndex(h => h === "orderexecutiontime" || h === "tradedate" || h === "date");
+      colDate = dExact !== -1 ? dExact : testHeaders.findIndex(h => h.includes("date") || h.includes("executiontime"));
+      const tExact = testHeaders.findIndex(h => h === "tradetype" || h === "transactiontype" || h === "type");
+      colType = tExact !== -1 ? tExact : testHeaders.findIndex(h => h.includes("tradetype") || h.includes("buysell"));
       break;
     }
   }
