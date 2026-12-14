@@ -1,6 +1,6 @@
 // Swinglytics Service Worker
-const CACHE_NAME = 'swinglytics-v18';
-const CDN_CACHE_NAME = 'swinglytics-cdn-v18';
+const CACHE_NAME = 'swinglytics-v19';
+const CDN_CACHE_NAME = 'swinglytics-cdn-v19';
 const VALID_CACHES = new Set([CACHE_NAME, CDN_CACHE_NAME]);
 
 const ASSETS_TO_CACHE = [

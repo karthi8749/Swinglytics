@@ -3105,7 +3105,7 @@ function parseZerodhaTradeDate(rawDate) {
 }
 
 // Zerodha Tradebook (CSV / Excel) Row Processor & FIFO Swing Matcher
-function processZerodhaTradebookRows(rows, sourceLabel = "Tradebook") {
+function processZerodhaTradebookRows(rows, sourceLabel = "Tradebook", saleDateBySymbol = {}) {
   if (!Array.isArray(rows) || rows.length < 2) {
     showToast(`The selected ${sourceLabel} file appears to be empty.`, "warning");
     return;
@@ -3169,14 +3169,18 @@ function processZerodhaTradebookRows(rows, sourceLabel = "Tradebook") {
       const sellVal = parseFloat(String(row[colSellVal] ?? "0").replace(/,/g, "")) || 0;
 
       if (qty > 0 && buyVal > 0 && sellVal > 0) {
+        const matchedDates = Array.isArray(saleDateBySymbol[sym]) && saleDateBySymbol[sym].length > 0
+          ? saleDateBySymbol[sym]
+          : [statementDate];
+        const actualExitDate = matchedDates[0] || statementDate;
         pnlTrades.push({
           id: generateId("zerodha"),
           stock: sym,
           qty: Number(qty.toFixed(4)),
           entryPrice: Number((buyVal / qty).toFixed(2)),
           exitPrice: Number((sellVal / qty).toFixed(2)),
-          entryDate: statementDate,
-          exitDate: statementDate,
+          entryDate: actualExitDate,
+          exitDate: actualExitDate,
           status: "CLOSED",
           p1SharePct: defaultP1Pct,
           p2SharePct: 100 - defaultP1Pct,
@@ -3208,7 +3212,23 @@ function processZerodhaTradebookRows(rows, sourceLabel = "Tradebook") {
         appState.settings.strategies.push("Zerodha Import");
       }
       let addedCount = 0;
+      let updatedDatesCount = 0;
       pnlTrades.forEach(nt => {
+        const placeholder = appState.trades.find(existing =>
+          existing.stock === nt.stock &&
+          existing.status === nt.status &&
+          Math.abs(existing.qty - nt.qty) < 0.0001 &&
+          Math.abs(existing.entryPrice - nt.entryPrice) < 0.01 &&
+          Math.abs((existing.exitPrice || 0) - (nt.exitPrice || 0)) < 0.01 &&
+          existing.exitDate === statementDate &&
+          nt.exitDate !== statementDate
+        );
+        if (placeholder) {
+          placeholder.entryDate = nt.entryDate;
+          placeholder.exitDate = nt.exitDate;
+          updatedDatesCount++;
+          return;
+        }
         const exists = appState.trades.some(existing =>
           existing.stock === nt.stock &&
           existing.entryDate === nt.entryDate &&
@@ -3227,9 +3247,12 @@ function processZerodhaTradebookRows(rows, sourceLabel = "Tradebook") {
       appState.settings.isSample = false;
       calendarCurrentDate = getInitialCalendarDate();
       saveState();
-      const dupCount = pnlTrades.length - addedCount;
+      const dupCount = pnlTrades.length - addedCount - updatedDatesCount;
+      const extraParts = [];
+      if (updatedDatesCount > 0) extraParts.push(`${updatedDatesCount} month date(s) updated`);
+      if (dupCount > 0) extraParts.push(`${dupCount} duplicate(s) skipped`);
       showToast(
-        `Imported ${addedCount} ${pluralize(addedCount, "trade")} from Zerodha P&L (${sourceLabel})${dupCount > 0 ? ` (${dupCount} duplicate(s) skipped)` : ""}.`,
+        `Imported ${addedCount} ${pluralize(addedCount, "trade")} from Zerodha P&L (${sourceLabel})${extraParts.length ? ` (${extraParts.join(", ")})` : ""}.`,
         "success",
         { duration: 4500 }
       );
@@ -3422,7 +3445,31 @@ function importZerodhaCSV(file) {
         const rows = rawRows.filter(row =>
           Array.isArray(row) && row.some(cell => cell !== null && cell !== undefined && String(cell).trim() !== "")
         );
-        processZerodhaTradebookRows(rows, "Excel");
+
+        // Extract per-symbol sale dates from "Other Debits and Credits" sheet (DP Charges) if present
+        const saleDateBySymbol = {};
+        const dpSheetName = workbook.SheetNames.find(n => /other\s*debit/i.test(n));
+        if (dpSheetName && workbook.Sheets[dpSheetName]) {
+          const dpRows = XLSX.utils.sheet_to_json(workbook.Sheets[dpSheetName], { header: 1, defval: "", raw: true });
+          dpRows.forEach(r => {
+            if (!Array.isArray(r)) return;
+            const partCell = r.find(c => typeof c === "string" && /DP Charges for Sale of\s+/i.test(c));
+            if (!partCell) return;
+            const symMatch = partCell.match(/DP Charges for Sale of\s+([A-Z0-9._-]+)\s+on\s+/i);
+            if (!symMatch) return;
+            const sym = symMatch[1].trim().toUpperCase();
+            const partIdx = r.indexOf(partCell);
+            const rawPostDate = r[partIdx + 1];
+            const parsed = parseZerodhaTradeDate(rawPostDate);
+            if (parsed && parsed.tradeDate) {
+              if (!saleDateBySymbol[sym]) saleDateBySymbol[sym] = [];
+              saleDateBySymbol[sym].push(parsed.tradeDate);
+            }
+          });
+          Object.keys(saleDateBySymbol).forEach(sym => saleDateBySymbol[sym].sort().reverse());
+        }
+
+        processZerodhaTradebookRows(rows, "Excel", saleDateBySymbol);
       } catch (err) {
         console.error(err);
         showToast("Error parsing Zerodha Excel: " + err.message, "error");
