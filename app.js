@@ -3111,11 +3111,18 @@ function processZerodhaTradebookRows(rows, sourceLabel = "Tradebook") {
     return;
   }
 
-  // Auto-scan first 35 non-empty rows to locate header row (Zerodha Excel has ~14-15 metadata rows at top)
+  // Auto-scan first 50 non-empty rows to locate header row (Zerodha Excel has metadata rows at top)
   let headerLineIdx = -1;
   let colSymbol = -1, colQty = -1, colPrice = -1, colDate = -1, colType = -1;
+  let isPnlStatement = false;
+  let colBuyVal = -1, colSellVal = -1, colOpenQty = -1, colOpenVal = -1;
+  let statementDate = new Date().toISOString().split("T")[0];
 
-  for (let r = 0; r < Math.min(35, rows.length); r++) {
+  for (let r = 0; r < Math.min(50, rows.length); r++) {
+    const rowText = rows[r].map(h => String(h ?? "")).join(" ");
+    const periodMatch = rowText.match(/to\s+(\d{4}-\d{2}-\d{2})/i);
+    if (periodMatch) statementDate = periodMatch[1];
+
     const testHeaders = rows[r].map(h => String(h ?? "").toLowerCase().replace(/[^a-z0-9]/g, ""));
     const s = testHeaders.findIndex(h => h === "symbol" || h === "stock" || h === "scrip" || h === "tradingsymbol");
     const q = testHeaders.findIndex(h => h === "quantity" || h === "qty") !== -1
@@ -3123,6 +3130,8 @@ function processZerodhaTradebookRows(rows, sourceLabel = "Tradebook") {
       : testHeaders.findIndex(h => h.includes("quantity") || h.includes("qty"));
     const pExact = testHeaders.findIndex(h => h === "price" || h === "tradeprice" || h === "averageprice" || h === "rate");
     const p = pExact !== -1 ? pExact : testHeaders.findIndex(h => h.includes("price") || h.includes("rate"));
+    const bv = testHeaders.findIndex(h => h === "buyvalue");
+    const sv = testHeaders.findIndex(h => h === "sellvalue");
 
     if (s !== -1 && q !== -1 && p !== -1) {
       headerLineIdx = r;
@@ -3134,7 +3143,78 @@ function processZerodhaTradebookRows(rows, sourceLabel = "Tradebook") {
       const tExact = testHeaders.findIndex(h => h === "tradetype" || h === "transactiontype" || h === "type");
       colType = tExact !== -1 ? tExact : testHeaders.findIndex(h => h.includes("tradetype") || h.includes("buysell"));
       break;
+    } else if (s !== -1 && q !== -1 && bv !== -1 && sv !== -1) {
+      isPnlStatement = true;
+      headerLineIdx = r;
+      colSymbol = s;
+      colQty = q;
+      colBuyVal = bv;
+      colSellVal = sv;
+      colOpenQty = testHeaders.findIndex(h => h === "openquantity");
+      colOpenVal = testHeaders.findIndex(h => h === "openvalue");
+      break;
     }
+  }
+
+  if (isPnlStatement && headerLineIdx !== -1) {
+    let importedCount = 0;
+    for (let r = headerLineIdx + 1; r < rows.length; r++) {
+      const row = rows[r];
+      if (!row) continue;
+      const sym = String(row[colSymbol] ?? "").trim().toUpperCase();
+      if (!sym) continue;
+      const qty = parseFloat(String(row[colQty] ?? "0").replace(/,/g, "")) || 0;
+      const buyVal = parseFloat(String(row[colBuyVal] ?? "0").replace(/,/g, "")) || 0;
+      const sellVal = parseFloat(String(row[colSellVal] ?? "0").replace(/,/g, "")) || 0;
+
+      if (qty > 0 && buyVal > 0 && sellVal > 0) {
+        const entryPrice = Number((buyVal / qty).toFixed(2));
+        const exitPrice = Number((sellVal / qty).toFixed(2));
+        trades.push({
+          id: "z_pnl_" + Date.now() + "_" + r,
+          symbol: sym,
+          strategy: "Zerodha P&L Import",
+          timeframe: "Swing",
+          direction: "LONG",
+          entryDate: statementDate,
+          exitDate: statementDate,
+          entryPrice,
+          exitPrice,
+          quantity: qty,
+          status: "CLOSED",
+          notes: "Imported from Zerodha P&L Statement"
+        });
+        importedCount++;
+      } else if (colOpenQty !== -1 && colOpenVal !== -1) {
+        const openQty = parseFloat(String(row[colOpenQty] ?? "0").replace(/,/g, "")) || 0;
+        const openVal = parseFloat(String(row[colOpenVal] ?? "0").replace(/,/g, "")) || 0;
+        if (openQty > 0 && openVal > 0) {
+          trades.push({
+            id: "z_pnl_open_" + Date.now() + "_" + r,
+            symbol: sym,
+            strategy: "Zerodha P&L Import",
+            timeframe: "Swing",
+            direction: "LONG",
+            entryDate: statementDate,
+            exitDate: "",
+            entryPrice: Number((openVal / openQty).toFixed(2)),
+            exitPrice: null,
+            quantity: openQty,
+            status: "OPEN",
+            notes: "Open position imported from Zerodha P&L Statement"
+          });
+          importedCount++;
+        }
+      }
+    }
+    if (importedCount > 0) {
+      saveTrades();
+      renderAll();
+      showToast(`Imported ${importedCount} stocks from Zerodha P&L (${sourceLabel})!`, "success");
+    } else {
+      showToast(`No valid trade records found in this ${sourceLabel} file.`, "warning");
+    }
+    return;
   }
 
   if (headerLineIdx === -1) {
