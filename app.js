@@ -3157,7 +3157,8 @@ function processZerodhaTradebookRows(rows, sourceLabel = "Tradebook") {
   }
 
   if (isPnlStatement && headerLineIdx !== -1) {
-    let importedCount = 0;
+    const defaultP1Pct = appState.settings.defaultP1Pct ?? 70;
+    const pnlTrades = [];
     for (let r = headerLineIdx + 1; r < rows.length; r++) {
       const row = rows[r];
       if (!row) continue;
@@ -3168,49 +3169,70 @@ function processZerodhaTradebookRows(rows, sourceLabel = "Tradebook") {
       const sellVal = parseFloat(String(row[colSellVal] ?? "0").replace(/,/g, "")) || 0;
 
       if (qty > 0 && buyVal > 0 && sellVal > 0) {
-        const entryPrice = Number((buyVal / qty).toFixed(2));
-        const exitPrice = Number((sellVal / qty).toFixed(2));
-        trades.push({
-          id: "z_pnl_" + Date.now() + "_" + r,
-          symbol: sym,
-          strategy: "Zerodha P&L Import",
-          timeframe: "Swing",
-          direction: "LONG",
+        pnlTrades.push({
+          id: generateId("zerodha"),
+          stock: sym,
+          qty: Number(qty.toFixed(4)),
+          entryPrice: Number((buyVal / qty).toFixed(2)),
+          exitPrice: Number((sellVal / qty).toFixed(2)),
           entryDate: statementDate,
           exitDate: statementDate,
-          entryPrice,
-          exitPrice,
-          quantity: qty,
           status: "CLOSED",
-          notes: "Imported from Zerodha P&L Statement"
+          p1SharePct: defaultP1Pct,
+          p2SharePct: 100 - defaultP1Pct,
+          strategy: "Zerodha Import"
         });
-        importedCount++;
-      } else if (colOpenQty !== -1 && colOpenVal !== -1) {
+      }
+      if (colOpenQty !== -1 && colOpenVal !== -1) {
         const openQty = parseFloat(String(row[colOpenQty] ?? "0").replace(/,/g, "")) || 0;
         const openVal = parseFloat(String(row[colOpenVal] ?? "0").replace(/,/g, "")) || 0;
         if (openQty > 0 && openVal > 0) {
-          trades.push({
-            id: "z_pnl_open_" + Date.now() + "_" + r,
-            symbol: sym,
-            strategy: "Zerodha P&L Import",
-            timeframe: "Swing",
-            direction: "LONG",
+          pnlTrades.push({
+            id: generateId("zerodha"),
+            stock: sym,
+            qty: Number(openQty.toFixed(4)),
+            entryPrice: Number((openVal / openQty).toFixed(2)),
+            exitPrice: 0,
             entryDate: statementDate,
             exitDate: "",
-            entryPrice: Number((openVal / openQty).toFixed(2)),
-            exitPrice: null,
-            quantity: openQty,
             status: "OPEN",
-            notes: "Open position imported from Zerodha P&L Statement"
+            p1SharePct: defaultP1Pct,
+            p2SharePct: 100 - defaultP1Pct,
+            strategy: "Zerodha Import"
           });
-          importedCount++;
         }
       }
     }
-    if (importedCount > 0) {
-      saveTrades();
-      renderAll();
-      showToast(`Imported ${importedCount} stocks from Zerodha P&L (${sourceLabel})!`, "success");
+    if (pnlTrades.length > 0) {
+      if (!appState.settings.strategies.some(s => s.toLowerCase() === "zerodha import")) {
+        appState.settings.strategies.push("Zerodha Import");
+      }
+      let addedCount = 0;
+      pnlTrades.forEach(nt => {
+        const exists = appState.trades.some(existing =>
+          existing.stock === nt.stock &&
+          existing.entryDate === nt.entryDate &&
+          existing.exitDate === nt.exitDate &&
+          Math.abs(existing.qty - nt.qty) < 0.0001 &&
+          Math.abs(existing.entryPrice - nt.entryPrice) < 0.01 &&
+          Math.abs((existing.exitPrice || 0) - (nt.exitPrice || 0)) < 0.01 &&
+          existing.status === nt.status
+        );
+        if (!exists) {
+          appState.trades.push(nt);
+          addedCount++;
+        }
+      });
+      appState.settings.sampleDataDismissed = true;
+      appState.settings.isSample = false;
+      calendarCurrentDate = getInitialCalendarDate();
+      saveState();
+      const dupCount = pnlTrades.length - addedCount;
+      showToast(
+        `Imported ${addedCount} ${pluralize(addedCount, "trade")} from Zerodha P&L (${sourceLabel})${dupCount > 0 ? ` (${dupCount} duplicate(s) skipped)` : ""}.`,
+        "success",
+        { duration: 4500 }
+      );
     } else {
       showToast(`No valid trade records found in this ${sourceLabel} file.`, "warning");
     }
